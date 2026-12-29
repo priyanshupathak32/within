@@ -14,7 +14,9 @@ export const test = base.extend<{ page: Page }>({
     const problems: string[] = [];
     page.on("pageerror", (e) => problems.push(String(e)));
     page.on("console", (m) => {
-      if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) problems.push(m.text());
+      // Firefox reports a font it stopped fetching because the page changed (NS_BINDING_ABORTED).
+      const cancelled = m.text().includes("downloadable font") && m.text().includes("status=2152398850");
+      if (m.type() === "error" && !cancelled && !m.text().startsWith("Failed to load resource")) problems.push(m.text());
     });
     await page.clock.install({ time: new Date(NOW) });
     await use(page);
