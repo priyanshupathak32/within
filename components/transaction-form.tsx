@@ -5,7 +5,7 @@ import { api, dayName, newId, useApi, useSubmit } from "@/lib/client";
 import { guesser, type Known } from "@/lib/guess";
 import { useApp } from "./shell";
 
-export type Transaction = { id: string; categoryId: string | null; amount: number; spentOn: string; note: string };
+export type Transaction = { id: string; categoryId: string | null; amount: number; spentOn: string; note: string; paidBy?: string | null };
 type Option = { id: string; name: string };
 export type Saved = { transaction?: Transaction; message?: string };
 /** Stands for "no category" in form controls. */
@@ -19,7 +19,10 @@ export function TransactionForm({ options, editing, startRepeat = "", onSaved, c
   onSaved: (s: Saved) => void;
   children?: React.ReactNode;
 }) {
-  const { today, money } = useApp();
+  const { today, money, user, people } = useApp();
+  const members = people.filter((p) => p.role);
+  const [paidBy, setPaidBy] = useState(editing ? editing.paidBy ?? "" : user.id);
+  const canPay = members.some((p) => p.id === paidBy);
   const { busy, error, setError, run } = useSubmit();
   const [amount, setAmount] = useState(editing ? plainMoney(editing.amount) : "");
   const [category, setCategory] = useState(editing ? editing.categoryId ?? INCOME : "");
@@ -54,7 +57,7 @@ export function TransactionForm({ options, editing, startRepeat = "", onSaved, c
     const count = times.trim() ? Number(times) : null;
     if (repeat && count !== null && (!Number.isInteger(count) || count < 1 || count > 1000)) return setError("Enter how many payments as a whole number, like 12.");
     const on = date || today;
-    const body = { categoryId: income ? null : category, amount: minor, note };
+    const body = { categoryId: income ? null : category, amount: minor, note, ...(canPay ? { paidBy } : {}) };
     run(async () => {
       if (editing) return onSaved(await api(`/transactions/${editing.id}`, "PATCH", { ...body, spentOn: on }));
       let saved: Saved;
@@ -105,6 +108,14 @@ export function TransactionForm({ options, editing, startRepeat = "", onSaved, c
               <option value="week">Every week</option>
               <option value="month">Every month</option>
               <option value="year">Every year</option>
+            </select>
+          </label>
+        )}
+        {members.length > 1 && (
+          <label><span>{income ? "Received by" : "Paid by"}</span>
+            <select value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>
+              {!canPay && <option value={paidBy}>{people.find((p) => p.id === paidBy)?.name ?? "Someone who left"}</option>}
+              {members.map((p) => <option key={p.id} value={p.id}>{p.id === user.id ? "Me" : p.name}</option>)}
             </select>
           </label>
         )}

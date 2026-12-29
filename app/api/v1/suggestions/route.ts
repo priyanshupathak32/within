@@ -3,7 +3,7 @@ import { route } from "@/lib/http";
 
 /** The category last used for each note, newest first, for guessing the next one. */
 export const GET = route(async (c) =>
-  withUser(c.user.id, async (db) => ({
+  withUser(c.at, async (db) => ({
     notes: (
       await db.query(
         `select lower(t.note) as note, (array_agg(t.category_id order by t.spent_on desc, t.created_at desc))[1] as "categoryId"

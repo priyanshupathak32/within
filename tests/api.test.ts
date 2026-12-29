@@ -71,10 +71,10 @@ describe("isolation between users", () => {
   });
 
   test("Postgres enforces it even for a query with no filter", async () => {
-    expect((await withUser(b.id, (db) => db.query("select * from transactions"))).rows).toEqual([]);
-    expect((await withUser(a.id, (db) => db.query("select * from transactions"))).rows).toHaveLength(1);
-    await expect(withUser(b.id, (db) => db.query("insert into categories (user_id, name) values ($1, 'x')", [a.id]))).rejects.toThrow(/row-level security/);
-    await expect(withUser(b.id, (db) => db.query("select * from users"))).rejects.toThrow(/permission denied/);
+    expect((await withUser({ budget: b.id, person: b.id }, (db) => db.query("select * from transactions"))).rows).toEqual([]);
+    expect((await withUser({ budget: a.id, person: a.id }, (db) => db.query("select * from transactions"))).rows).toHaveLength(1);
+    await expect(withUser({ budget: b.id, person: b.id }, (db) => db.query("insert into categories (user_id, name) values ($1, 'x')", [a.id]))).rejects.toThrow(/row-level security/);
+    await expect(withUser({ budget: b.id, person: b.id }, (db) => db.query("select * from users"))).rejects.toThrow(/permission denied/);
     // Nothing leaks into the next user of a pooled connection.
     expect((await pool().query("select current_setting('app.user_id', true) as v, current_user as u")).rows[0].u).not.toBe("within_app");
   });

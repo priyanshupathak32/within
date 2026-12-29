@@ -31,9 +31,11 @@ export const newTransaction = z.object({
   amount,
   spentOn: date,
   note: note.default(""),
+  /** Someone in the budget; the person adding it when left out. */
+  paidBy: z.uuid("Choose someone in this budget.").optional(),
 });
 export const transactionPatch = z
-  .object({ categoryId: z.uuid("Choose a category.").nullable(), amount, spentOn: date, note })
+  .object({ categoryId: z.uuid("Choose a category.").nullable(), amount, spentOn: date, note, paidBy: z.uuid("Choose someone in this budget.") })
   .partial();
 
 export const transactionAmount = amount;
@@ -44,3 +46,4 @@ export const goal = z.object({
   target: amount,
   dueOn: date.nullable().default(null),
 });
+export const budgetName = z.string().trim().min(1, "Give the budget a name.").max(40, "Use 40 characters or fewer for the name.");

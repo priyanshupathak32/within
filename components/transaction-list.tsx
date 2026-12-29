@@ -8,13 +8,15 @@ type Category = { id: string; name: string; archived: boolean };
 type Props = { month: string; categories: Category[]; filter: string; setFilter: (id: string) => void; version: number; changed: (message: string, undo?: () => Promise<unknown>) => void };
 
 export function TransactionList({ month, categories, filter, setFilter, version, changed }: Props) {
-  const { money } = useApp();
+  const { money, user, people } = useApp();
+  const who = (id?: string | null) => (id === user.id ? "you" : people.find((p) => p.id === id)?.name ?? "someone who left");
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
   const [rows, setRows] = useState<Transaction[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [failed, setFailed] = useState("");
+  const [seen, setSeen] = useState(0);
   const more = useSubmit();
 
   useEffect(() => {
@@ -33,7 +35,12 @@ export function TransactionList({ month, categories, filter, setFilter, version,
       (e) => { if (!ctl.signal.aborted) setFailed(messageOf(e)); },
     );
     return () => ctl.abort();
-  }, [base, version]);
+  }, [base, version, seen]);
+  useEffect(() => {
+    const look = () => document.visibilityState === "visible" && setSeen((n) => n + 1);
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, []);
 
   const loadMore = () => more.run(async () => {
     const at = latest.current;
@@ -49,7 +56,8 @@ export function TransactionList({ month, categories, filter, setFilter, version,
     await api(`/transactions/${t.id}`, "DELETE");
     setEditing(null);
     const { id, categoryId, amount, spentOn, note } = t;
-    changed(`Deleted ${money(t.amount)}.`, () => api("/transactions", "POST", { id, categoryId, amount, spentOn, note }));
+    const paidBy = people.some((p) => p.role && p.id === t.paidBy) ? t.paidBy : undefined;
+    changed(`Deleted ${money(t.amount)}.`, () => api("/transactions", "POST", { id, categoryId, amount, spentOn, note, paidBy }));
   };
 
   return (
@@ -78,6 +86,7 @@ export function TransactionList({ month, categories, filter, setFilter, version,
                     <span className="vh">Edit </span>
                     <strong>{names.get(t.categoryId)}</strong>
                     {t.note && <span className="note"> {t.note}</span>}
+                    {people.length > 1 && <span className="note">{t.note ? ", " : " "}{t.categoryId ? "paid by" : "received by"} {who(t.paidBy)}</span>}
                   </span>
                   <strong className={t.categoryId ? undefined : "in"}>{t.categoryId ? "" : "+"}{money(t.amount)}</strong>
                 </button>

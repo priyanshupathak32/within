@@ -38,7 +38,7 @@ export default async function Home() {
         <div className="wrap three">
           <section><h2>Log it in seconds</h2><p>Amount, category, done. Or type a note and the category fills itself in. Bills and pay that repeat are recorded for you.</p></section>
           <section><h2>Review the month</h2><p>See where you went over, by how much, and whether it’s a one-off or a habit across six months.</p></section>
-          <section><h2>See the whole picture</h2><p>Save towards goals, import your bank statement, and watch what you have and owe change over the year.</p></section>
+          <section><h2>See the whole picture</h2><p>Save towards goals, import your bank statement, track net worth, and share a budget with family to see who paid for what.</p></section>
         </div>
       </main>
     </>

@@ -11,7 +11,9 @@ export type SummaryCategory = {
   limits: number[];
   spent: number[];
 };
-export type Summary = { months: string[]; categories: SummaryCategory[]; income: number[] };
+export type Summary = { months: string[]; categories: SummaryCategory[]; income: number[]; paid: Paid[] };
+/** What each person paid in the last of the months, in a shared budget. */
+export type Paid = { id: string | null; spent: number };
 
 export type Line = { id: string; name: string; limit: number; spent: number; left: number; state: "ok" | "near" | "over" };
 
@@ -85,7 +87,7 @@ export function today() {
 export type Every = "week" | "month" | "year";
 export type Repeat = {
   id: string; categoryId: string | null; amount: number; note: string; every: Every;
-  startsOn: string; times: number | null; done: number; nextOn: string | null;
+  startsOn: string; times: number | null; done: number; nextOn: string | null; paidBy?: string | null;
 };
 export const everyName: Record<Every, string> = { week: "week", month: "month", year: "year" };
 
@@ -121,6 +123,28 @@ export function dueIn(repeats: Repeat[], m: string): Due[] {
 export function monthlyToGoal(left: number, today: string, dueOn: string) {
   const months = (+dueOn.slice(0, 4) - +today.slice(0, 4)) * 12 + +dueOn.slice(5, 7) - +today.slice(5, 7) + 1;
   return Math.ceil(left / Math.max(1, months) / 100) * 100;
+}
+
+// Shared budgets --------------------------------------------------------------
+
+export type Transfer = { from: string; to: string; amount: number };
+
+/** The fewest hand-overs that leave everyone having paid the same. */
+export function evenOut(paid: Paid[], members: string[]): Transfer[] {
+  const total = members.reduce((t, id) => t + (paid.find((p) => p.id === id)?.spent ?? 0), 0);
+  const share = Math.floor(total / members.length);
+  const over = members.map((id, i) => ({ id, by: (paid.find((p) => p.id === id)?.spent ?? 0) - share - (i < total % members.length ? 1 : 0) }));
+  const out: Transfer[] = [];
+  for (;;) {
+    over.sort((a, b) => b.by - a.by);
+    const most = over[0], least = over.at(-1);
+    if (!most || !least) return out;
+    const amount = Math.min(most.by, -least.by);
+    if (amount < 100) return out; // Nobody hands over less than one rupee.
+    out.push({ from: least.id, to: most.id, amount });
+    most.by -= amount;
+    least.by += amount;
+  }
 }
 
 // Money ---------------------------------------------------------------------

@@ -7,10 +7,23 @@ export class RequestError extends Error {
   }
 }
 
+// Which budget requests are about. Kept per tab, and remembered for next time.
+let budget = "";
+export const setRequestBudget = (id: string) => { budget = id; };
+export function rememberBudget(id: string) {
+  try { localStorage.setItem("budget", id); } catch {}
+}
+export function rememberedBudget() {
+  try { return localStorage.getItem("budget") ?? ""; } catch { return ""; }
+}
+/** These are about the person, or name their budget in the path. */
+const PERSONAL = /^\/(auth|me|budgets|invites)\b/;
+export const inBudget = (path: string) => (budget && !PERSONAL.test(path) ? `${path}${path.includes("?") ? "&" : "?"}budget=${budget}` : path);
+
 export async function api<T = any>(path: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`/api/v1${path}`, {
+    res = await fetch(`/api/v1${inBudget(path)}`, {
       method,
       signal,
       headers: body === undefined ? undefined : { "content-type": "application/json" },
@@ -21,8 +34,13 @@ export async function api<T = any>(path: string, method = "GET", body?: unknown,
     throw new RequestError("You seem to be offline. Check your connection and try again.", 0);
   }
   const data = res.status === 204 ? null : await res.json().catch(() => null);
+  if (signal?.aborted) throw new RequestError("Cancelled.", 0); // Cut off halfway through the reply.
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith("/auth/")) location.assign("/login");
+    if (data?.error?.code === "no_budget") {
+      rememberBudget(""); // Removed from it, or it was deleted: go back to the personal one.
+      location.assign("/app");
+    }
     throw new RequestError(data?.error?.message ?? "Something went wrong. Try again.", res.status);
   }
   return data;
@@ -42,6 +60,12 @@ export function useApi<T>(path: string | null) {
       .catch((e) => !ctl.signal.aborted && set((s) => ({ path, data: s.path === path ? s.data : undefined, error: messageOf(e) })));
     return () => ctl.abort();
   }, [path, tick]);
+  // Others may have changed a shared budget while this tab was in the background.
+  useEffect(() => {
+    const look = () => document.visibilityState === "visible" && setTick((t) => t + 1);
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  }, []);
   const reload = useCallback(() => setTick((t) => t + 1), []);
   const fresh = state.path === path;
   return { data: fresh ? state.data : undefined, error: fresh ? state.error : undefined, reload };

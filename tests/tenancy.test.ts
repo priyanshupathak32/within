@@ -117,14 +117,14 @@ test("the database refuses on its own, table by table", async () => {
   const tables = await tenantTables();
   expect(tables.length).toBeGreaterThanOrEqual(8);
   for (const t of tables) {
-    const as = (sql: string, args: unknown[] = []) => withUser(bilal.id, (db) => db.query(sql, args));
+    const as = (sql: string, args: unknown[] = []) => withUser({ budget: bilal.id, person: bilal.id }, (db) => db.query(sql, args));
     expect((await as(`select from ${t} where user_id <> $1`, [bilal.id])).rowCount, t).toBe(0);
     expect((await as(`delete from ${t} where user_id = $1`, [asha.id])).rowCount, t).toBe(0);
     await expect(as(`insert into ${t} select (jsonb_populate_record(null::${t}, $1)).*`, [(await pool().query(`select to_jsonb(x) as r from ${t} x where user_id = $1 limit 1`, [asha.id])).rows[0].r]), t).rejects.toThrow(/row-level security/);
   }
-  for (const t of ["users", "sessions", "email_tokens", "rate_limits", "schema_migrations"])
-    await expect(withUser(bilal.id, (db) => db.query(`select from ${t}`)), t).rejects.toThrow(/permission denied/);
-  await expect(withUser("", (db) => db.query("select from transactions"))).resolves.toMatchObject({ rowCount: 0 });
+  for (const t of ["users", "sessions", "email_tokens", "rate_limits", "schema_migrations", "budgets", "members", "invites"])
+    await expect(withUser({ budget: bilal.id, person: bilal.id }, (db) => db.query(`select from ${t}`)), t).rejects.toThrow(/permission denied/);
+  for (const budget of ["", asha.id, randomUUID()]) await expect(withUser({ budget, person: bilal.id }, (db) => db.query("select from transactions"))).rejects.toThrow();
   const { rows } = await pool().query("select rolsuper or rolbypassrls or rolcanlogin as risky from pg_roles where rolname = 'within_app'");
   expect(rows[0].risky).toBe(false);
 });
@@ -175,4 +175,125 @@ test("deleting one account leaves the others whole", async () => {
   expect((await go(bilal, "me", "DELETE", { currentPassword: PW })).status).toBe(204);
   expect((await go(bilal, "goals", "GET")).status).toBe(401);
   expect(await snapshot(asha.id)).toEqual(before);
+});
+
+// Shared budgets --------------------------------------------------------------
+
+const shareOf = async (p: Person, name = "Home") => (await go(p, "budgets", "POST", { name, currency: "INR" })).json.id as string;
+const inviteTo = async (p: Person, id: string) => (await go(p, "budgets/[id]/invites", "POST", {}, { id })).json.link.split("token=")[1] as string;
+const accept = (p: Person, token: string) => go(p, "invites", "POST", { token, accept: true });
+/** Routes about what is in a budget, as opposed to who is in it. */
+const contents = () => files.filter((f) => !/^(auth|me|budgets|invites)\b/.test(f));
+const newItem = { categoryId: null, amount: 5, spentOn: TODAY };
+
+test("a shared budget is closed to strangers on every route, and never mixes with personal ones", async () => {
+  const [owner, member, stranger] = [await person(), await person(), await person()];
+  const home = await shareOf(owner);
+  expect((await accept(member, await inviteTo(owner, home))).status).toBe(200);
+  const at = `?budget=${home}`;
+  const cat = (await go(owner, "categories", "POST", { name: "Rent", limit: 9, from: "2026-12" }, {}, at)).json.id;
+  const mine = await Promise.all([owner, member].map((p) => snapshot(p.id)));
+
+  // Both work in it, and see each other's entries.
+  await go(owner, "transactions", "POST", { ...newItem, categoryId: cat, note: "by owner" }, {}, at);
+  await go(member, "transactions", "POST", { ...newItem, categoryId: cat, amount: 7, note: "by member" }, {}, at);
+  await go(member, "goals", "POST", { name: "Sofa", target: 5 }, {}, at);
+  for (const p of [owner, member]) expect((await go(p, "transactions", "GET", undefined, {}, at)).json.transactions).toHaveLength(2);
+  expect((await go(owner, "summary", "GET", undefined, {}, at + "&month=2026-12")).json.paid).toEqual([{ id: member.id, spent: 7 }, { id: owner.id, spent: 5 }]);
+  // None of it reached anyone's own budget.
+  expect(await Promise.all([owner, member].map((p) => snapshot(p.id)))).toEqual(mine);
+  for (const p of [owner, member]) expect((await go(p, "transactions", "GET")).json.transactions).toEqual([]);
+
+  const before = await snapshot(home);
+  const body = { name: "x", limit: 1, from: "2026-12", amount: 1, target: 1, balance: 1, on: TODAY, kind: "own", spentOn: TODAY, categoryId: null, every: "week", startsOn: TODAY, today: TODAY, items: [{ ...newItem, note: "" }] };
+  for (const f of contents()) {
+    const mod = await load(f);
+    for (const m of METHODS.filter((m) => mod[m])) for (const budget of [home, owner.id, randomUUID(), "nonsense"]) {
+      const r = await hit(mod[m], m, `${f}?month=2026-12&budget=${budget}`, { token: stranger.token, params: { id: cat }, body });
+      expect([r.status, r.json?.error?.code], `${m} ${f} in ${budget}`).toEqual([403, "no_budget"]);
+    }
+  }
+  expect(await snapshot(home)).toEqual(before);
+
+  // Ids do not carry between budgets, even for someone in both.
+  expect((await go(owner, "transactions", "POST", { ...newItem, categoryId: cat })).status).toBe(400);
+  // Only people in the budget can be named as paying.
+  expect((await go(owner, "transactions", "POST", { ...newItem, paidBy: stranger.id }, {}, at)).status).toBe(400);
+  expect((await go(owner, "transactions", "POST", { ...newItem, paidBy: member.id })).status).toBe(400);
+
+  // Leaving shuts the door at once and leaves the entries behind.
+  expect((await go(member, "budgets/[id]/members/[person]", "DELETE", undefined, { id: home, person: member.id })).status).toBe(204);
+  expect((await go(member, "transactions", "GET", undefined, {}, at)).status).toBe(403);
+  expect((await go(owner, "transactions", "GET", undefined, {}, at)).json.transactions).toHaveLength(2);
+  const people = (await go(owner, "budgets/[id]", "GET", undefined, { id: home })).json.people;
+  expect(people.find((p: any) => p.id === member.id)).toMatchObject({ role: null, email: null });
+});
+
+test("only the owner manages a shared budget, and a personal one can never be shared", async () => {
+  const [owner, member, stranger] = [await person(), await person(), await person()];
+  const home = await shareOf(owner);
+  await accept(member, await inviteTo(owner, home));
+  await inviteTo(owner, home);
+  const invite = (await go(owner, "budgets/[id]", "GET", undefined, { id: home })).json.invites[0].id;
+  const tries: [string, string, unknown, object][] = [
+    ["budgets/[id]", "PATCH", { name: "Taken" }, { id: home }],
+    ["budgets/[id]", "DELETE", undefined, { id: home }],
+    ["budgets/[id]/invites", "POST", {}, { id: home }],
+    ["budgets/[id]/invites/[invite]", "DELETE", undefined, { id: home, invite }],
+    ["budgets/[id]/members/[person]", "DELETE", undefined, { id: home, person: owner.id }],
+  ];
+  for (const [f, m, body, params] of tries) {
+    expect((await go(member, f, m, body, params)).status, `member, ${m} ${f}`).toBe(403);
+    expect((await go(stranger, f, m, body, params)).status, `stranger, ${m} ${f}`).toBe(404);
+    expect((await go(owner, f, m, body, { ...params, id: owner.id })).status, `personal, ${m} ${f}`).toBe(404);
+  }
+  expect((await go(stranger, "budgets/[id]", "GET", undefined, { id: home })).status).toBe(404);
+  expect((await go(member, "budgets/[id]", "GET", undefined, { id: home })).json.invites).toEqual([]);
+  expect((await go(owner, "budgets/[id]/members/[person]", "DELETE", undefined, { id: home, person: owner.id })).status).toBe(409);
+  expect((await go(owner, "budgets", "GET")).json.budgets.map((b: any) => [b.name, b.role])).toEqual([["Personal", "owner"], ["Home", "owner"]]);
+});
+
+test("an invitation works once, for one person, until cancelled or old", async () => {
+  const [owner, a, b] = [await person(), await person(), await person()];
+  const home = await shareOf(owner);
+  const token = await inviteTo(owner, home);
+  expect((await go(a, "invites", "POST", { token })).json.budget).toMatchObject({ name: "Home", by: owner.email }); // Looking does not use it.
+  expect((await accept(owner, token)).status).toBe(200); // Nor does someone already in it.
+  const both = await Promise.all([accept(a, token), accept(b, token)]);
+  expect(both.map((r) => r.status).sort()).toEqual([200, 404]);
+  expect((await go(owner, "budgets/[id]", "GET", undefined, { id: home })).json.people).toHaveLength(2);
+
+  const old = await inviteTo(owner, home);
+  await pool().query("update invites set expires_at = now() - interval '1 second' where budget_id = $1", [home]);
+  expect((await accept(b, old)).status).toBe(404);
+  const cancelled = await inviteTo(owner, home);
+  const id = (await go(owner, "budgets/[id]", "GET", undefined, { id: home })).json.invites[0].id;
+  await go(owner, "budgets/[id]/invites/[invite]", "DELETE", undefined, { id: home, invite: id });
+  expect((await accept(b, cancelled)).status).toBe(404);
+  expect((await pool().query("select token_hash from invites")).rows.some((r) => r.token_hash.toString() === token)).toBe(false);
+  // An unconfirmed address cannot be used to send mail to strangers.
+  expect((await go(owner, "budgets/[id]/invites", "POST", { email: "someone@example.com" }, { id: home })).status).toBe(403);
+});
+
+test("deleting an account hands shared budgets on, and erases empty ones", async () => {
+  const [owner, first, second] = [await person(), await person(), await person()];
+  const [home, alone] = [await shareOf(owner), await shareOf(owner, "Alone")];
+  for (const p of [first, second]) await accept(p, await inviteTo(owner, home));
+  await go(owner, "transactions", "POST", newItem, {}, `?budget=${home}`);
+  await go(owner, "transactions", "POST", newItem, {}, `?budget=${alone}`);
+  expect((await go(owner, "me", "DELETE", { currentPassword: PW })).status).toBe(204);
+  expect((await go(first, "budgets", "GET")).json.budgets.find((b: any) => b.id === home).role).toBe("owner");
+  expect((await go(second, "transactions", "GET", undefined, {}, `?budget=${home}`)).json.transactions[0].paidBy).toBeNull();
+  const left = await snapshot(alone);
+  for (const [t, rows] of Object.entries(left)) expect(rows, t).toEqual([]);
+  expect((await pool().query("select from budgets where id = any($1)", [[alone, owner.id]])).rowCount).toBe(0);
+});
+
+test("a shared budget can start from a copy of the owner's limits", async () => {
+  const p = await person();
+  for (const [name, limit] of [["Food", 500], ["Fun", 200]] as const) await go(p, "categories", "POST", { name, limit, from: "2026-01" });
+  const id = (await go(p, "budgets", "POST", { name: "Copy", currency: "INR", copyLimitsFrom: "2026-12" })).json.id;
+  const names = async (qs: string) => (await go(p, "categories", "GET", undefined, {}, `?month=2026-12${qs}`)).json.categories.map((c: any) => [c.name, c.limit]);
+  expect(await names(`&budget=${id}`)).toEqual([["Food", 500], ["Fun", 200]]);
+  expect(await names("")).toEqual([["Food", 500], ["Fun", 200]]);
 });

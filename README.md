@@ -18,6 +18,8 @@ Set a monthly limit for each kind of spending, log what you spend, and see at mo
 
 **Net worth.** Track what you have and what you owe, and watch the difference change over a year.
 
+**Shared budgets.** Invite family, a partner or flatmates by link or email. Everyone sees the same budget, each payment shows who paid, and the review says who owes whom to even it out. Personal budgets stay private.
+
 **Import and export.** Read a bank statement in CSV form on your own device, check it, and save. Importing the same file twice adds nothing twice. Download everything, or delete the whole account, at any time.
 
 It works on phones and in light and dark mode, can be installed from the browser as an app, and supports 11 currencies.
@@ -25,6 +27,8 @@ It works on phones and in light and dark mode, can be installed from the browser
 ![Month-end review: categories against their limits, suggested changes, and six months side by side](docs/review.png)
 
 ![Net worth: a year's trend, with accounts and loans below](docs/worth.png)
+
+![A shared budget in review: limits, who paid what, and what would split it evenly](docs/shared.png)
 
 <p>
   <img src="docs/phone-month.png" width="260" alt="The month on a phone, in dark mode">
@@ -101,10 +105,14 @@ Every query on someone’s own data goes through `withUser()` in `lib/db.ts`. It
 
 `tests/tenancy.test.ts` attacks every route as another user. It finds routes and tables by itself, so new ones are covered. Each user can store up to `MAX_TRANSACTIONS_PER_USER` transactions, so nobody can fill the shared database.
 
+A budget is the space all of this lives in. Everyone has a personal one, whose id equals their user id, and may belong to shared ones; the `user_id` column on these tables holds the budget’s id. `withUser()` opens a budget only if the person is a member of it, checked in the same transaction as the work.
+
 New tables holding user data need a `user_id`, a policy and a grant, as in `migrations/002_money_plan.sql`.
 
 ## Rules worth knowing
 
+- A shared budget has one owner, who invites and removes people. If they delete their account it passes to whoever has been in it longest.
+- When someone leaves a shared budget, what they recorded stays.
 - Amounts are whole numbers of paise or cents.
 - A limit has a start month. Changing it never alters how earlier months are judged.
 - Removing a category that has expenses archives it, so past months stay complete.
@@ -135,6 +143,12 @@ All under `/api/v1`, JSON in and out. Errors look like `{ "error": { "code", "me
 | `POST /goals/:id` | Put money in, or take it out with `"take": true` |
 | `GET /accounts?month=2026-12`, `POST /accounts`, `PATCH`, `DELETE /accounts/:id` | Balances and a 12-month trend |
 | `GET /export` | All transactions as CSV |
+| `GET`, `POST /budgets`, `GET`, `PATCH`, `DELETE /budgets/:id` | Budgets the person belongs to, and who is in each |
+| `POST /budgets/:id/invites`, `DELETE /budgets/:id/invites/:invite` | Make or cancel an invitation |
+| `DELETE /budgets/:id/members/:person` | Remove someone, or leave |
+| `POST /invites` with `token` | See an invitation; add `"accept": true` to join |
+
+Add `?budget=<id>` to any request about limits, transactions, repeats, goals, accounts, import or export to work in a shared budget. Without it, the request is about the personal one. A `403` with code `no_budget` means the person is no longer in it.
 
 **For the mobile app:** send `"client": "mobile"` when signing up or in. The reply includes a `token`; store it in the device's secure storage and send `Authorization: Bearer <token>`. Send your own UUID as `id` when adding a transaction, so a retry on a poor connection cannot record it twice. `lib/budget.ts` has no server or browser dependencies and can be shared.
 

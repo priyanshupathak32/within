@@ -49,7 +49,7 @@ test("a repeating bill: added, waiting, recorded, changed, stopped", async ({ pa
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("₹13,000 every month")).toBeVisible();
   await page.getByRole("button", { name: "Stop Rent" }).click();
-  await page.getByRole("button", { name: "Yes, Stop Rent" }).click();
+  await page.getByRole("button", { name: "Sure? Stop Rent" }).click();
   await expect(page.getByText("Add rent, EMIs, subscriptions or your salary once.")).toBeVisible();
 });
 
@@ -116,7 +116,7 @@ test("a savings goal from start to finish", async ({ page }) => {
   await page.getByRole("button", { name: "Save goal" }).click();
   await expect(page.getByText("₹30,000 to go. Put aside ₹6,000 a month")).toBeVisible();
   await page.getByRole("button", { name: "Delete Goa trip" }).click();
-  await page.getByRole("button", { name: "Yes, Delete Goa trip" }).click();
+  await page.getByRole("button", { name: "Sure? Delete Goa trip" }).click();
   await expect(page.getByText("Save up for something")).toBeVisible();
 });
 

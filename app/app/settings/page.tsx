@@ -3,19 +3,25 @@ import Link from "next/link";
 import { useState } from "react";
 import { useApp } from "@/components/shell";
 import { CURRENCIES } from "@/lib/budget";
-import { api, useSubmit } from "@/lib/client";
+import { api, inBudget, useSubmit } from "@/lib/client";
 
 export default function SettingsPage() {
-  const { user } = useApp();
+  const { user, budget } = useApp();
   return (
     <main className="page">
       <h1>Settings</h1>
       <p className="mute" style={{ marginBottom: 28, overflowWrap: "anywhere" }}>Signed in as {user.email}</p>
       <Profile />
       <section className="panel stack">
+        <h2>Shared budgets</h2>
+        <p>Run a budget together with family, a partner or flatmates.</p>
+        <p><Link className="btn plain" href="/app/sharing">Manage shared budgets</Link></p>
+      </section>
+      <section className="panel stack">
         <h2>Your data</h2>
+        {!budget.personal && <p>This is about <strong>{budget.name}</strong>, the budget now on screen.</p>}
         <p>Bring in payments from your bank, or download everything you’ve recorded as a CSV file for Excel or Google Sheets.</p>
-        <p className="row"><Link className="btn plain" href="/app/import">Import a statement</Link><a className="btn plain" href="/api/v1/export" download>Download transactions</a></p>
+        <p className="row"><Link className="btn plain" href="/app/import">Import a statement</Link><a className="btn plain" href={`/api/v1${inBudget("/export")}`} download>Download transactions</a></p>
       </section>
       <Password />
       <Leave />
@@ -92,7 +98,7 @@ function Leave() {
       {out.error && <p className="error" role="alert">{out.error}</p>}
       {open && (
         <form className="stack" method="post" onSubmit={remove}>
-          <p>This erases your account and everything in it. It can’t be undone, so download your transactions first if you want them.</p>
+          <p>This erases your account and your personal budget. A shared budget you own passes to the person who has been in it longest. It can’t be undone, so download your transactions first if you want them.</p>
           <label><span>Password</span><input name="currentPassword" type="password" autoComplete="current-password" required maxLength={200} /></label>
           {del.error && <p className="error" role="alert">{del.error}</p>}
           <div className="row">

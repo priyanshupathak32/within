@@ -8,7 +8,7 @@ import { accountName, balance, date, month } from "@/lib/schemas";
 export const GET = route(async (c) => {
   const m = month.parse(c.query.get("month") ?? "");
   const months = Array.from({ length: 12 }, (_, i) => addMonths(m, i - 11));
-  return withUser(c.user.id, async (db) => ({
+  return withUser(c.at, async (db) => ({
     accounts: (
       await db.query(
         `select a.id, a.name, a.kind, b.amount as balance, b.on_date as "on" from accounts a
@@ -33,11 +33,11 @@ export const GET = route(async (c) => {
 
 export const POST = route(async (c) => {
   const b = await c.body(z.object({ name: accountName, kind: z.enum(["own", "owe"]), balance, on: date }));
-  const id = await withUser(c.user.id, async (db) => {
+  const id = await withUser(c.at, async (db) => {
     const { rows: n } = await db.query("select count(*)::int as n from accounts");
     if (n[0].n >= 100) throw new ApiError(409, "too_many", "You can have up to 100 accounts.");
-    const { rows } = await db.query("insert into accounts (user_id, name, kind) values ($1, $2, $3) returning id", [c.user.id, b.name, b.kind]);
-    await db.query("insert into balances (user_id, account_id, on_date, amount) values ($1, $2, $3, $4)", [c.user.id, rows[0].id, b.on, b.balance]);
+    const { rows } = await db.query("insert into accounts (user_id, name, kind) values ($1, $2, $3) returning id", [c.at.budget, b.name, b.kind]);
+    await db.query("insert into balances (user_id, account_id, on_date, amount) values ($1, $2, $3, $4)", [c.at.budget, rows[0].id, b.on, b.balance]);
     return rows[0].id;
   });
   return Response.json({ id }, { status: 201 });

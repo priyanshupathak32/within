@@ -12,17 +12,18 @@ const copy: Record<Mode, { title: string; button: string; done?: string }> = {
   verify: { title: "Confirm your email", button: "Confirm email", done: "Your email is confirmed." },
 };
 
-export function AuthForm({ mode, token }: { mode: Mode; token?: string }) {
+export function AuthForm({ mode, token, next }: { mode: Mode; token?: string; next?: string }) {
   const { busy, error, run } = useSubmit();
   const [done, setDone] = useState(false);
   const c = copy[mode];
+  const keep = next ? `?next=${encodeURIComponent(next)}` : "";
 
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.currentTarget));
     run(async () => {
       await api(`/auth/${mode}`, "POST", token === undefined ? f : { ...f, token });
-      if (mode === "login" || mode === "signup") location.assign("/app");
+      if (mode === "login" || mode === "signup") location.assign(next ?? "/app");
       else setDone(true);
     });
   };
@@ -55,8 +56,8 @@ export function AuthForm({ mode, token }: { mode: Mode; token?: string }) {
             <button className="btn" disabled={busy}>{busy ? "One moment…" : c.button}</button>
           </form>
         )}
-        {mode === "login" && <p className="row between small"><Link href="/signup">Create an account</Link><Link href="/forgot">Forgot password?</Link></p>}
-        {mode === "signup" && <p className="small">Already have an account? <Link href="/login">Sign in</Link></p>}
+        {mode === "login" && <p className="row between small"><Link href={`/signup${keep}`}>Create an account</Link><Link href="/forgot">Forgot password?</Link></p>}
+        {mode === "signup" && <p className="small">Already have an account? <Link href={`/login${keep}`}>Sign in</Link></p>}
         {mode === "forgot" && !done && <p className="small"><Link href="/login">Back to sign in</Link></p>}
         {mode === "reset" && error && <p className="small"><Link href="/forgot">Ask for a new link</Link></p>}
       </main>

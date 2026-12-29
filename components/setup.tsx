@@ -7,7 +7,7 @@ import { useApp } from "./shell";
 const starters = ["Groceries", "Eating out", "Rent", "Bills", "Transport", "Shopping", "Health", "Fun"];
 
 export function Setup({ month, done }: { month: string; done: () => void }) {
-  const { user, money } = useApp();
+  const { user, money, budget } = useApp();
   const [rows, setRows] = useState(starters.map((name) => ({ name, limit: "" })));
   const { busy, error, setError, run } = useSubmit();
   const edit = (i: number, patch: object) => setRows(rows.map((r, j) => (i === j ? { ...r, ...patch } : r)));
@@ -31,11 +31,11 @@ export function Setup({ month, done }: { month: string; done: () => void }) {
 
   return (
     <main className="page">
-      <h1>Set your monthly limits</h1>
+      <h1>{budget.personal ? "Set your monthly limits" : `Set limits for ${budget.name}`}</h1>
       <p className="mute">Fill in the ones you use and rename any of them. Rows without a limit are skipped.</p>
       <form className="stack" style={{ marginTop: 24, maxWidth: 560 }} onSubmit={submit} noValidate>
         <div className="setup">
-          <span className="label">Category</span><span className="label">Limit ({user.currency})</span>
+          <span className="label">Category</span><span className="label">Limit ({budget.personal ? user.currency : budget.currency})</span>
           {rows.map((r, i) => [
             <input key={`n${i}`} aria-label={`Category ${i + 1}`} maxLength={40} value={r.name} onChange={(e) => edit(i, { name: e.target.value })} />,
             <input key={`l${i}`} aria-label={`Limit for ${r.name || `category ${i + 1}`}`} inputMode="decimal" autoComplete="off" value={r.limit} onChange={(e) => edit(i, { limit: e.target.value })} />,

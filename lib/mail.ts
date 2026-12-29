@@ -31,7 +31,7 @@ export function sendMail(mail: Mail) {
   }
 }
 
-const link = (path: string, token: string) => `${env().APP_URL.replace(/\/$/, "")}${path}?token=${token}`;
+export const link = (path: string, token: string) => `${env().APP_URL.replace(/\/$/, "")}${path}?token=${token}`;
 
 export const verifyMail = (to: string, token: string) =>
   sendMail({
@@ -45,4 +45,12 @@ export const resetMail = (to: string, token: string) =>
     to,
     subject: "Reset your password",
     text: `Choose a new password for your Within account:\n\n${link("/reset", token)}\n\nThe link works once, for 1 hour. If you did not ask for this, ignore this email and your password stays the same.`,
+  });
+
+// Says who by address only: names are free text and could carry a lure.
+export const inviteMail = (to: string, from: string, token: string) =>
+  sendMail({
+    to,
+    subject: "You’re invited to share a budget",
+    text: `${from} invited you to share a budget on Within:\n\n${link("/join", token)}\n\nThe link works once, for 7 days. If you don’t know them, ignore this email.`,
   });

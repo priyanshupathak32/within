@@ -14,7 +14,7 @@ export const PATCH = route(async (c) => {
       .partial()
       .refine((v) => v.limit === undefined || v.from, "Say which month the new limit starts from."),
   );
-  await withUser(c.user.id, async (db) => {
+  await withUser(c.at, async (db) => {
     const { rowCount } = await db.query(
       `update categories set name = coalesce($2, name),
               archived_at = case when $3::boolean is null then archived_at when $3 then coalesce(archived_at, now()) end
@@ -22,7 +22,7 @@ export const PATCH = route(async (c) => {
       [id, b.name ?? null, b.archived ?? null],
     );
     if (!rowCount) throw missing();
-    if (b.limit !== undefined) await setLimit(db, c.user.id, id, b.limit, b.from!);
+    if (b.limit !== undefined) await setLimit(db, c.at.budget, id, b.limit, b.from!);
   }).catch(onPgError("23505", new ApiError(409, "name_taken", "You already have a category with that name.")));
   return null;
 });
@@ -30,7 +30,7 @@ export const PATCH = route(async (c) => {
 /** Removes an unused category. One with transactions is archived, so past months stay whole. */
 export const DELETE = route(async (c) => {
   const id = pathId(c);
-  return withUser(c.user.id, async (db) => {
+  return withUser(c.at, async (db) => {
     const { rowCount } = await db.query("select from categories where id = $1 for update", [id]);
     if (!rowCount) throw missing();
     if ((await db.query("select from repeats where category_id = $1 and next_on is not null limit 1", [id])).rowCount)

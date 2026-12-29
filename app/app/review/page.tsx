@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { Meters } from "@/components/meters";
+import { WhoPaid } from "@/components/paid";
 import { LoadError, MonthNav, useApp, useMonth } from "@/components/shell";
 import { addMonths, advice, daysIn, monthView, type Advice, type Summary } from "@/lib/budget";
 import { api, monthName, useApi, useSubmit } from "@/lib/client";
@@ -13,7 +14,7 @@ const toLatest = (el: HTMLElement | null) => {
 };
 
 export default function ReviewPage() {
-  const { money, today } = useApp();
+  const { money, today, budget } = useApp();
   const { month, current } = useMonth();
   const { data, error, reload } = useApi<Summary>(`/summary?month=${month}&months=6`);
   const cats = useApi<{ categories: Category[] }>(`/categories?month=${current}`);
@@ -84,6 +85,7 @@ export default function ReviewPage() {
             <Meters lines={lines} money={money} />
           </section>
         )}
+        {!empty && !budget.personal && <WhoPaid paid={data.paid} />}
         {tips.length > 0 && (
           <section className="block">
             <h2>Limits worth changing</h2>

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { checkPassword, endSessions, hashPassword, sessionCookie, userColumns } from "@/lib/auth";
+import { eraseBudget } from "@/lib/budgets";
 import { asSystem, pool } from "@/lib/db";
 import { ApiError, rateLimit, route } from "@/lib/http";
 import { currency, newPassword, password, personName } from "@/lib/schemas";
@@ -37,8 +38,19 @@ export const DELETE = route(async (c) => {
   const b = await c.body(z.object({ currentPassword: password }));
   await confirmPassword(c.user.id, b.currentPassword);
   await asSystem(async (db) => {
-    // Transactions first: they hold a plain reference to categories.
-    await db.query("delete from transactions where user_id = $1", [c.user.id]);
+    // A shared budget passes to whoever has been in it longest, or goes if empty.
+    const { rows: owned } = await db.query(
+      `select b.id, (select person_id from members n where n.budget_id = b.id and n.person_id <> $1 order by joined_at limit 1) as heir
+         from budgets b join members m on m.budget_id = b.id and m.person_id = $1 and m.role = 'owner'
+        where b.personal_of is null for update of b`,
+      [c.user.id],
+    );
+    for (const { id, heir } of owned) {
+      if (!heir) { await eraseBudget(db, id); continue; }
+      await db.query("delete from members where budget_id = $1 and person_id = $2", [id, c.user.id]);
+      await db.query("update members set role = 'owner' where budget_id = $1 and person_id = $2", [id, heir]);
+    }
+    await eraseBudget(db, c.user.id);
     await db.query("delete from users where id = $1", [c.user.id]);
   });
   return new Response(null, { status: 204, headers: { "set-cookie": sessionCookie(null) } });

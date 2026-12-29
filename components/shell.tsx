@@ -1,13 +1,20 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { createContext, Suspense, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, Suspense, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { User } from "@/lib/auth";
+import type { Budget } from "@/lib/budgets";
 import { planPages } from "./plan";
 import { addMonths, today } from "@/lib/budget";
-import { api, messageOf, monthName } from "@/lib/client";
+import { api, messageOf, monthName, rememberBudget, rememberedBudget, setRequestBudget, useApi } from "@/lib/client";
 
-type Ctx = { user: User; setUser: (u: User) => void; today: string; money: (minor: number) => string };
+export type PersonInBudget = { id: string; name: string; email: string | null; role: string | null };
+type Ctx = {
+  user: User; setUser: (u: User) => void; today: string; money: (minor: number) => string;
+  /** The budget on screen, and everyone who is or was in it. People is empty in a personal one. */
+  budget: Budget; people: PersonInBudget[]; budgets: Budget[];
+  openBudget: (id: string) => void; reloadBudgets: () => Promise<void>;
+};
 const AppContext = createContext<Ctx | null>(null);
 export const useApp = () => useContext(AppContext)!;
 
@@ -20,9 +27,27 @@ const tabs = [
 ] as const;
 const planning = new Set<string>(planPages.map(([href]) => href));
 
-export function Shell({ initialUser, children }: { initialUser: User; children: React.ReactNode }) {
+export function Shell({ initialUser, initialBudgets, children }: { initialUser: User; initialBudgets: Budget[]; children: React.ReactNode }) {
   const [user, setUser] = useState(initialUser);
   const path = usePathname();
+  const [budgets, setBudgets] = useState(initialBudgets);
+  const [open, setOpen] = useState(initialUser.id);
+  const budget = budgets.find((b) => b.id === open) ?? budgets[0]!;
+  const openBudget = useCallback((id: string) => {
+    setRequestBudget(id === initialUser.id ? "" : id);
+    rememberBudget(id);
+    setOpen(id);
+  }, [initialUser.id]);
+  const reloadBudgets = useCallback(async () => setBudgets((await api("/budgets")).budgets), []);
+  // Pages render only once `day` is set below, so they never ask for the wrong budget.
+  useEffect(() => {
+    const last = rememberedBudget();
+    if (initialBudgets.some((b) => b.id === last)) openBudget(last);
+  }, [initialBudgets, openBudget]);
+  const details = useApi<{ people: PersonInBudget[] }>(budget.personal ? null : `/budgets/${budget.id}`);
+  // Someone may have joined since the last screen.
+  const refresh = details.reload;
+  useEffect(() => refresh(), [path, refresh]);
   // The date is the viewer's own, so it is known only in the browser. A tab
   // left open overnight picks up the new day when it is looked at again.
   const [day, setDay] = useState("");
@@ -42,23 +67,30 @@ export function Shell({ initialUser, children }: { initialUser: User; children: 
   const [recorded, setRecorded] = useState(0);
   useEffect(() => {
     if (day) api("/repeats/run", "POST", { today: day }).then((r) => r.recorded && setRecorded((n) => n + 1), () => {});
-  }, [day]);
+  }, [day, open]);
 
+  const currency = budget.personal ? user.currency : budget.currency;
+  const people = details.data?.people;
   const value = useMemo(() => {
-    const f = new Intl.NumberFormat(user.currency === "INR" ? "en-IN" : "en", {
-      style: "currency", currency: user.currency, currencyDisplay: "narrowSymbol", trailingZeroDisplay: "stripIfInteger",
+    const f = new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en", {
+      style: "currency", currency, currencyDisplay: "narrowSymbol", trailingZeroDisplay: "stripIfInteger",
     } as Intl.NumberFormatOptions);
-    return { user, setUser, today: day, money: (n: number) => f.format(n / 100) };
-  }, [user, day]);
+    return { user, setUser, today: day, money: (n: number) => f.format(n / 100), budget, people: people ?? [], budgets, openBudget, reloadBudgets };
+  }, [user, day, currency, budget, people, budgets, openBudget, reloadBudgets]);
 
   return (
     <AppContext value={value}>
       <header className="top">
         <div className="wrap">
           <Link href="/app" className="brand">Within</Link>
+          {budgets.length > 1 && (
+            <select className="switch" aria-label="Budget on screen" value={budget.id} onChange={(e) => openBudget(e.target.value)}>
+              {budgets.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          )}
           <nav className="tabs" aria-label="Main">
             {tabs.map(([href, name, icon]) => (
-              <Link key={href} href={href} aria-current={path === href ? "page" : name === "Plan" && planning.has(path) ? "true" : undefined}>
+              <Link key={href} href={href} aria-current={path === href ? "page" : (name === "Plan" && planning.has(path)) || (name === "Settings" && /^\/app\/(sharing|import)$/.test(path)) ? "true" : undefined}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>
                 {name}
               </Link>
@@ -67,7 +99,7 @@ export function Shell({ initialUser, children }: { initialUser: User; children: 
         </div>
       </header>
       {!user.emailVerified && <VerifyNotice email={user.email} />}
-      {day && <Suspense key={recorded}>{children}</Suspense>}
+      {day && <Suspense key={`${open}:${recorded}`}>{children}</Suspense>}
     </AppContext>
   );
 }

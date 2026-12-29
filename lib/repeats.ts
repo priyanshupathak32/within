@@ -2,14 +2,14 @@ import { occurrence, type Repeat } from "./budget";
 import type { Db } from "./db";
 import { room } from "./store";
 
-export const repeatColumns = `id, category_id as "categoryId", amount, note, every, starts_on as "startsOn", times, done, next_on as "nextOn"`;
+export const repeatColumns = `id, category_id as "categoryId", amount, note, every, starts_on as "startsOn", times, done, next_on as "nextOn", paid_by as "paidBy"`;
 const MAX_PER_RUN = 400;
 
 /**
  * Records every payment due up to `today`. Safe to call at any time and twice
  * at once: the row lock makes the second caller wait, then find nothing due.
  */
-export async function recordDue(db: Db, userId: string, today: string) {
+export async function recordDue(db: Db, budget: string, today: string) {
   const { rows } = await db.query(`select ${repeatColumns} from repeats where next_on <= $1 order by id for update`, [today]);
   if (!rows.length) return 0;
   let space = await room(db); // At the cap, payments wait rather than fail the visit.
@@ -24,9 +24,9 @@ export async function recordDue(db: Db, userId: string, today: string) {
       next = r.times && n >= r.times ? null : occurrence(r.startsOn, r.every, n);
     }
     await db.query(
-      `insert into transactions (user_id, category_id, amount, spent_on, note, repeat_id)
-       select $1, $2, $3, d, $4, $5 from unnest($6::date[]) d`,
-      [userId, r.categoryId, r.amount, r.note, r.id, dates],
+      `insert into transactions (user_id, category_id, amount, spent_on, note, repeat_id, paid_by)
+       select $1, $2, $3, d, $4, $5, $7 from unnest($6::date[]) d`,
+      [budget, r.categoryId, r.amount, r.note, r.id, dates, r.paidBy],
     );
     await db.query("update repeats set done = $2, next_on = $3 where id = $1", [r.id, n, next]);
     made += dates.length;

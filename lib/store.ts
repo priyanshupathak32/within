@@ -1,6 +1,6 @@
 import type { Db } from "./db";
 import { env } from "./env";
-import { ApiError } from "./http";
+import { ApiError } from "./errors";
 import type { Summary } from "./budget";
 import { addMonths } from "./budget";
 
@@ -10,7 +10,7 @@ const limitAt = (m: string) => `coalesce(
   (select l.amount from category_limits l where l.category_id = c.id order by l.effective_from limit 1),
   0)`;
 
-export async function summary(db: Db, month: string, count: number): Promise<Summary> {
+export async function summary(db: Db, month: string, count: number, shared = false): Promise<Summary> {
   const months = Array.from({ length: count }, (_, i) => addMonths(month, i - count + 1));
   const { rows } = await db.query(
     `with m as (select (x || '-01')::date as d, i from unnest($1::text[]) with ordinality as t(x, i)),
@@ -35,8 +35,19 @@ export async function summary(db: Db, month: string, count: number): Promise<Sum
       group by m.i order by m.i`,
     [months],
   );
+  const paid = shared
+    ? (
+        await db.query(
+          `select paid_by as id, sum(amount)::bigint as spent from transactions
+            where category_id is not null and spent_on >= ($1 || '-01')::date and spent_on < ($1 || '-01')::date + interval '1 month'
+            group by paid_by order by 2 desc`,
+          [month],
+        )
+      ).rows
+    : [];
   return {
     months,
+    paid,
     income: income.rows.map((r) => r.total),
     categories: rows.map((r) => ({ ...r, limits: r.limits.map(Number), spent: r.spent.map(Number) })),
   };
@@ -72,7 +83,7 @@ export async function setLimit(db: Db, userId: string, categoryId: string, limit
   );
 }
 
-export const transactionColumns = `id, category_id as "categoryId", amount, spent_on as "spentOn", note, created_at as "createdAt", repeat_id as "repeatId"`;
+export const transactionColumns = `id, category_id as "categoryId", amount, spent_on as "spentOn", note, created_at as "createdAt", repeat_id as "repeatId", paid_by as "paidBy"`;
 
 /** How many more transactions this user may record. */
 export async function room(db: Db) {
@@ -82,4 +93,10 @@ export async function room(db: Db) {
 export async function needRoom(db: Db, count: number) {
   if ((await room(db)) < count)
     throw new ApiError(409, "full", `You can keep up to ${env().MAX_TRANSACTIONS_PER_USER.toLocaleString("en")} transactions. Delete some older ones to add more.`);
+}
+
+/** Only someone in the budget can be named as paying. */
+export function payer(given: string | null | undefined, members: string[], fallback: string) {
+  if (given && !members.includes(given)) throw new ApiError(400, "bad_payer", "Choose someone in this budget.");
+  return given ?? fallback;
 }

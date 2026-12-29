@@ -1,14 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { cookieName, findSession, type User } from "./auth";
-import { pool } from "./db";
+import { pool, type At } from "./db";
+import { ApiError } from "./errors";
 import { env } from "./env";
 
-export class ApiError extends Error {
-  constructor(public status: number, public code: string, message: string, public headers: Record<string, string> = {}) {
-    super(message);
-  }
-}
+export { ApiError };
 
 type Base = {
   req: Request;
@@ -17,7 +14,8 @@ type Base = {
   ip: string;
   body: <S extends z.ZodType>(schema: S, maxBytes?: number) => Promise<z.output<S>>;
 };
-type Authed = Base & { user: User; token: string };
+/** `at` is the budget the request is about: the one named by ?budget=, else the personal one. */
+type Authed = Base & { user: User; token: string; at: At };
 type Result = Response | object | null;
 
 const MAX_BODY = 32_768;
@@ -101,6 +99,9 @@ function make(auth: boolean, fn: (c: Authed) => Promise<Result>) {
         const user = await findSession(ctx.token);
         if (!user) throw new ApiError(401, "signed_out", "Sign in to continue.");
         ctx.user = user;
+        const budget = ctx.query.get("budget") || user.id;
+        if (!z.uuid().safeParse(budget).success) throw new ApiError(403, "no_budget", "You no longer have access to that budget.");
+        ctx.at = { budget, person: user.id };
         if (mutates) await rateLimit(`write:${user.id}`, 240, 60);
       }
       const out = await fn(ctx);
@@ -125,8 +126,8 @@ export const publicRoute = (fn: (c: Base) => Promise<Result>) => make(false, fn 
 export const route = (fn: (c: Authed) => Promise<Result>) => make(true, fn);
 
 /** The id in the address. Anything that is not an id cannot exist. */
-export function pathId(c: Base) {
-  const id = z.uuid().safeParse(c.params.id);
+export function pathId(c: Base, name = "id") {
+  const id = z.uuid().safeParse(c.params[name]);
   if (!id.success) throw new ApiError(404, "not_found", "Not found.");
   return id.data;
 }

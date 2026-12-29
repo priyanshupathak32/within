@@ -3,7 +3,7 @@ import { addMonths } from "@/lib/budget";
 import { withUser } from "@/lib/db";
 import { ApiError, onPgError, route } from "@/lib/http";
 import { month, newTransaction, uuid } from "@/lib/schemas";
-import { needRoom, transactionColumns } from "@/lib/store";
+import { needRoom, payer, transactionColumns } from "@/lib/store";
 
 const cursorShape = z.tuple([z.iso.date(), z.iso.datetime(), z.uuid()]);
 
@@ -37,7 +37,7 @@ export const GET = route(async (c) => {
     where.push(`(spent_on, created_at, id) < ($${n - 2}::date, $${n - 1}::timestamptz, $${n}::uuid)`);
   }
   args.push(size + 1);
-  const rows = await withUser(c.user.id, async (db) =>
+  const rows = await withUser(c.at, async (db) =>
     (
       await db.query(
         `select ${transactionColumns} from transactions ${where.length ? "where " + where.join(" and ") : ""}
@@ -55,13 +55,13 @@ export const GET = route(async (c) => {
 
 export const POST = route(async (c) => {
   const b = await c.body(newTransaction);
-  const row = await withUser(c.user.id, async (db) => {
+  const row = await withUser(c.at, async (db, members) => {
     await needRoom(db, 1);
     const { rows } = await db.query(
-      `insert into transactions (id, user_id, category_id, amount, spent_on, note)
-       values (coalesce($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6)
+      `insert into transactions (id, user_id, category_id, amount, spent_on, note, paid_by)
+       values (coalesce($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7)
        on conflict (id) do nothing returning ${transactionColumns}`,
-      [b.id ?? null, c.user.id, b.categoryId, b.amount, b.spentOn, b.note],
+      [b.id ?? null, c.at.budget, b.categoryId, b.amount, b.spentOn, b.note, payer(b.paidBy, members, c.user.id)],
     );
     // A retry of a save that already went through returns the saved row.
     return rows[0] ?? (await db.query(`select ${transactionColumns} from transactions where id = $1`, [b.id])).rows[0];

@@ -23,7 +23,7 @@ export function ConfirmButton({ children, label, disabled, onConfirm }: { childr
     return () => clearTimeout(t);
   }, [sure]);
   return (
-    <button type="button" className={sure ? "btn danger" : "btn plain"} disabled={disabled} aria-label={sure ? `Yes, ${label}` : label}
+    <button type="button" className={sure ? "btn danger" : "btn plain"} disabled={disabled} aria-label={sure ? `Sure? ${label}` : label}
       onClick={() => (sure ? (setSure(false), onConfirm()) : setSure(true))}>
       {sure ? "Sure?" : children}
     </button>

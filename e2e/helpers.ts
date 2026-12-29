@@ -21,8 +21,11 @@ export const test = base.extend<{ page: Page }>({
   },
 });
 
+/** Each test person signs up from their own address, or the sign-up limit would stop the suite. */
+const address = () => `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 250)).join(".")}`;
+
 export async function send(page: Page, method: string, path: string, data?: unknown) {
-  const r = await page.request.fetch(`/api/v1${path}`, { method, data, headers: { origin: ORIGIN } });
+  const r = await page.request.fetch(`/api/v1${path}`, { method, data, headers: { origin: ORIGIN, "x-forwarded-for": address() } });
   expect(r.ok(), `${method} ${path}: ${r.status()} ${await r.text()}`).toBe(true);
   return r.status() === 204 ? null : r.json();
 }

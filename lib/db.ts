@@ -1,5 +1,6 @@
 import pg from "pg";
 import { env } from "./env";
+import { ApiError } from "./errors";
 
 // bigint → number: amounts are capped far below 2^53. date → "YYYY-MM-DD".
 pg.types.setTypeParser(20, Number);
@@ -38,17 +39,29 @@ async function transaction<T>(fn: (db: Db) => Promise<T>): Promise<T> {
   }
 }
 
+/** Which budget to open, and who is opening it. */
+export type At = { budget: string; person: string };
+
 /**
- * The only way to reach categories, limits and transactions. Drops to the
- * within_app role with the user's id set, so Postgres itself filters rows.
- * SET LOCAL ends with the transaction, which keeps it safe behind poolers.
+ * The only way to reach limits, transactions, goals and accounts. It opens a
+ * budget only if the person belongs to it, in the same transaction as the
+ * work, then drops to the within_app role so that Postgres itself hides every
+ * other budget. SET LOCAL ends with the transaction, which keeps it safe
+ * behind poolers. (The column is called user_id: a personal budget's id is
+ * its owner's.)
  */
-export const withUser = <T>(userId: string, fn: (db: Db) => Promise<T>) =>
+export const withUser = <T>(at: At, fn: (db: Db, members: string[]) => Promise<T>) =>
   transaction(async (db) => {
-    await db.query("select set_config('app.user_id', $1, true)", [userId]);
+    const { rows } = await db.query(
+      `select set_config('app.user_id', m.budget_id::text, true),
+              array(select person_id::text from members where budget_id = m.budget_id) as members
+         from members m where m.budget_id = $1 and m.person_id = $2`,
+      [at.budget, at.person],
+    );
+    if (!rows[0]) throw new ApiError(403, "no_budget", "You no longer have access to that budget.");
     await db.query("set local role within_app");
-    return fn(db);
+    return fn(db, rows[0].members);
   });
 
-/** For account tables (users, sessions, email_tokens) only. */
+/** For account tables (users, sessions, email_tokens, budgets, members, invites) only. */
 export const asSystem = transaction;
