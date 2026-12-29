@@ -7,7 +7,8 @@ import { useApp } from "./shell";
 
 export type Transaction = { id: string; categoryId: string | null; amount: number; spentOn: string; note: string; paidBy?: string | null };
 type Option = { id: string; name: string };
-export type Saved = { transaction?: Transaction; message?: string };
+/** `waiting` means it is kept on this device for now. */
+export type Saved = { transaction?: Transaction; message?: string; waiting?: boolean };
 /** Stands for "no category" in form controls. */
 export const INCOME = "income";
 
@@ -19,7 +20,7 @@ export function TransactionForm({ options, editing, startRepeat = "", onSaved, c
   onSaved: (s: Saved) => void;
   children?: React.ReactNode;
 }) {
-  const { today, money, user, people } = useApp();
+  const { today, money, user, people, save } = useApp();
   const members = people.filter((p) => p.role);
   const [paidBy, setPaidBy] = useState(editing ? editing.paidBy ?? "" : user.id);
   const canPay = members.some((p) => p.id === paidBy);
@@ -64,7 +65,10 @@ export function TransactionForm({ options, editing, startRepeat = "", onSaved, c
       if (repeat) {
         const { recorded } = await api("/repeats", "POST", { ...body, id: id.current, every: repeat, startsOn: on, times: count, today });
         saved = { message: `${money(minor)} repeats every ${repeat}${recorded ? "" : ` from ${dayName(on)}`}.${recorded ? ` ${recorded === 1 ? "The first is" : `${recorded} are`} recorded.` : ""}` };
-      } else saved = await api("/transactions", "POST", { ...body, spentOn: on, id: id.current });
+      } else {
+        const entry = { ...body, spentOn: on, id: id.current };
+        saved = { waiting: !(await save(entry)), transaction: entry };
+      }
       if (note.trim() && !income) setLearned((l) => [...l, { note: note.trim().toLowerCase(), categoryId: category }]);
       id.current = newId();
       setAmount("");

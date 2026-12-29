@@ -12,6 +12,7 @@ export default defineConfig({
     browserName: (process.env.BROWSER as "chromium" | "firefox" | "webkit") || "chromium",
     baseURL: "http://localhost:3200",
     timezoneId: "Asia/Kolkata",
+    serviceWorkers: "block", // Only offline.spec.ts wants it; elsewhere it would hide requests from the tests.
     viewport: { width: 1200, height: 860 },
     trace: "retain-on-failure",
     launchOptions: { executablePath: process.env.CHROMIUM_PATH || undefined },

@@ -6,7 +6,9 @@ import type { User } from "@/lib/auth";
 import type { Budget } from "@/lib/budgets";
 import { planPages } from "./plan";
 import { addMonths, today } from "@/lib/budget";
-import { api, messageOf, monthName, rememberBudget, rememberedBudget, setRequestBudget, useApi } from "@/lib/client";
+import { forgetKept, keepScreens, readWaiting, writeWaiting } from "@/lib/kept";
+import { Outbox, outcomeOf, type Entry, type Waiting } from "@/lib/outbox";
+import { api, messageOf, monthName, refreshAll, rememberBudget, rememberedBudget, RequestError, setRequestBudget, useApi, useOffline, useRefresh } from "@/lib/client";
 
 export type PersonInBudget = { id: string; name: string; email: string | null; role: string | null; joined: string | null };
 type Ctx = {
@@ -14,6 +16,10 @@ type Ctx = {
   /** The budget on screen, and everyone who is or was in it. People is empty in a personal one. */
   budget: Budget; people: PersonInBudget[]; budgets: Budget[];
   openBudget: (id: string) => void; reloadBudgets: () => Promise<void>;
+  /** Expenses kept on this device until the server has them. */
+  waiting: Waiting[]; discard: (id: string) => Promise<void>;
+  /** Saves an expense. True once the server has it, false if it is waiting; throws if it was refused. */
+  save: (e: Entry) => Promise<boolean>;
 };
 const AppContext = createContext<Ctx | null>(null);
 export const useApp = () => useContext(AppContext)!;
@@ -38,12 +44,63 @@ export function Shell({ initialUser, initialBudgets, children }: { initialUser: 
     rememberBudget(id);
     setOpen(id);
   }, [initialUser.id]);
-  const reloadBudgets = useCallback(async () => setBudgets((await api("/budgets")).budgets), []);
+  const reloadBudgets = useCallback(async () => {
+    setBudgets((await api("/budgets")).budgets);
+    void keepScreens(true);
+  }, []);
   // Pages render only once `day` is set below, so they never ask for the wrong budget.
   useEffect(() => {
     const last = rememberedBudget();
     if (initialBudgets.some((b) => b.id === last)) openBudget(last);
   }, [initialBudgets, openBudget]);
+  const person = initialUser.id;
+  const [waiting, setWaiting] = useState<Waiting[]>([]);
+  const outbox = useMemo(() => new Outbox({
+    read: () => readWaiting(person),
+    write: (items) => writeWaiting(person, items),
+    changed: setWaiting,
+    async send({ budget: about, problem: _, ...body }) {
+      try {
+        await api("/transactions", "POST", body, undefined, about);
+        return "sent";
+      } catch (e) {
+        return outcomeOf(e instanceof RequestError ? e.status : 0, messageOf(e));
+      }
+    },
+  }), [person]);
+  const flush = useCallback(async () => {
+    if (readWaiting(person).some((x) => !x.problem) && (await outbox.send())) refreshAll();
+  }, [outbox, person]);
+  const save = useCallback(async (e: Entry) => {
+    await outbox.add({ ...e, budget: open === person ? "" : open });
+    await outbox.send();
+    const left = await outbox.find(e.id);
+    if (!left?.problem) return !left;
+    await outbox.discard(e.id);
+    throw new RequestError(left.problem, 400);
+  }, [outbox, open, person]);
+  useEffect(() => {
+    void outbox.open().then(flush);
+    window.addEventListener("online", flush);
+    return () => window.removeEventListener("online", flush);
+  }, [outbox, flush]);
+  useRefresh(() => void flush());
+  const unsent = waiting.some((x) => !x.problem);
+  useEffect(() => {
+    if (!unsent) return;
+    const timer = setInterval(flush, 20_000);
+    return () => clearInterval(timer);
+  }, [unsent, flush]);
+  useEffect(() => {
+    void (async () => {
+      try {
+        if (localStorage.getItem("person") !== person) await forgetKept(); // Someone else used this device before.
+        localStorage.setItem("person", person);
+      } catch { /* No storage: online use only. */ }
+      await keepScreens();
+    })();
+  }, [person]);
+  const offline = useOffline();
   const details = useApi<{ people: PersonInBudget[] }>(budget.personal ? null : `/budgets/${budget.id}`);
   // Someone may have joined since the last screen.
   const refresh = details.reload;
@@ -75,8 +132,8 @@ export function Shell({ initialUser, initialBudgets, children }: { initialUser: 
     const f = new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en", {
       style: "currency", currency, currencyDisplay: "narrowSymbol", trailingZeroDisplay: "stripIfInteger",
     } as Intl.NumberFormatOptions);
-    return { user, setUser, today: day, money: (n: number) => f.format(n / 100), budget, people: people ?? [], budgets, openBudget, reloadBudgets };
-  }, [user, day, currency, budget, people, budgets, openBudget, reloadBudgets]);
+    return { user, setUser, today: day, money: (n: number) => f.format(n / 100), budget, people: people ?? [], budgets, openBudget, reloadBudgets, waiting, save, discard: outbox.discard };
+  }, [user, day, currency, budget, people, budgets, openBudget, reloadBudgets, waiting, save, outbox]);
 
   return (
     <AppContext value={value}>
@@ -98,7 +155,8 @@ export function Shell({ initialUser, initialBudgets, children }: { initialUser: 
           </nav>
         </div>
       </header>
-      {!user.emailVerified && <VerifyNotice email={user.email} />}
+      {offline && <div className="notice" role="status"><div className="wrap small">You’re offline. This is what was last saved on this device. New expenses are kept and sent when you’re back.</div></div>}
+      {!user.emailVerified && !offline && <VerifyNotice email={user.email} />}
       {day && <Suspense key={`${open}:${recorded}`}>{children}</Suspense>}
     </AppContext>
   );

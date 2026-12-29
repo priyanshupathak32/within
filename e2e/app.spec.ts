@@ -199,10 +199,11 @@ test("a lost reply and a retry record one expense", async ({ page }) => {
     };
   });
   await addExpense(page, "Groceries", "300", "Once");
-  await expect(page.getByText("You seem to be offline.")).toBeVisible();
-  await expect(page.locator(".add").getByLabel("Amount")).toHaveValue("300");
-  await page.getByRole("button", { name: "Add expense" }).click();
+  await expect(page.getByText("It’s kept on this device until you’re back online.")).toBeVisible();
+  await page.clock.runFor(21_000); // It tries again by itself.
+  await expect(heading(page, "Waiting to send")).toHaveCount(0);
   await expect(page.locator(".tx li")).toHaveCount(1);
+  expect((await send(page, "GET", "/transactions?month=2026-12")).transactions).toHaveLength(1);
 });
 
 test("a double click records one expense", async ({ page }) => {

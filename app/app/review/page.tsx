@@ -4,6 +4,7 @@ import { Meters } from "@/components/meters";
 import { WhoPaid } from "@/components/paid";
 import { LoadError, MonthNav, useApp, useMonth } from "@/components/shell";
 import { addMonths, advice, daysIn, monthView, type Advice, type Summary } from "@/lib/budget";
+import { withWaiting } from "@/lib/outbox";
 import { api, monthName, useApi, useSubmit } from "@/lib/client";
 
 type Category = { id: string; limit: number; next: { month: string; limit: number } | null };
@@ -14,12 +15,13 @@ const toLatest = (el: HTMLElement | null) => {
 };
 
 export default function ReviewPage() {
-  const { money, today, budget } = useApp();
+  const { money, today, budget, waiting } = useApp();
   const { month, current } = useMonth();
-  const { data, error, reload } = useApi<Summary>(`/summary?month=${month}&months=6`);
+  const { data: known, error, reload } = useApi<Summary>(`/summary?month=${month}&months=6`);
   const cats = useApi<{ categories: Category[] }>(`/categories?month=${current}`);
   const { busy, error: applyError, run } = useSubmit();
 
+  const data = known && withWaiting(known, waiting.filter((w) => w.budget === (budget.personal ? "" : budget.id)));
   if (error && !data) return <LoadError message={error} retry={reload} />;
   if (!data) return <div className="band" style={{ minHeight: 240 }}><div className="wrap"><MonthNav /><p className="mute">Loading…</p></div></div>;
 

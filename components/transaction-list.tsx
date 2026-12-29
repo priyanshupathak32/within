@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { api, dayName, messageOf, useSubmit } from "@/lib/client";
+import { api, dayName, messageOf, useRefresh, useSubmit } from "@/lib/client";
 import { useApp } from "./shell";
 import { INCOME, TransactionForm, type Transaction } from "./transaction-form";
 
@@ -36,11 +36,7 @@ export function TransactionList({ month, categories, filter, setFilter, version,
     );
     return () => ctl.abort();
   }, [base, version, seen]);
-  useEffect(() => {
-    const look = () => document.visibilityState === "visible" && setSeen((n) => n + 1);
-    document.addEventListener("visibilitychange", look);
-    return () => document.removeEventListener("visibilitychange", look);
-  }, []);
+  useRefresh(() => setSeen((n) => n + 1));
 
   const loadMore = () => more.run(async () => {
     const at = latest.current;

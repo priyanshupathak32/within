@@ -22,7 +22,14 @@ Set a monthly limit for each kind of spending, log what you spend, and see at mo
 
 **Import and export.** Read a bank statement in CSV form on your own device, check it, and save. Importing the same file twice adds nothing twice. Download everything, or delete the whole account, at any time.
 
-It works on phones and in light and dark mode, can be installed from the browser as an app, and supports 11 currencies.
+It works on phones and in light and dark mode, and supports 11 currencies.
+
+## Install it on a phone
+
+- **Android:** open the live app in Chrome and tap **Install**, or **⋮ → Add to Home screen**.
+- **iPhone:** open it in Safari and tap **Share → Add to Home Screen**.
+
+It updates itself and syncs through your account. After the first visit it also opens without internet: it shows what was last saved on the device, and an expense added offline is kept and sent once when the connection returns. Signing out removes all of it from the device.
 
 ![Month-end review: categories against their limits, suggested changes, and six months side by side](docs/review.png)
 
@@ -40,7 +47,7 @@ The people and amounts in these pictures are made up.
 
 ## The phone app
 
-`mobile` holds an Android app (Expo and React Native) with the same five screens. It uses the budget rules in `lib` and the API below, so both always show the same numbers. An expense added without signal is kept on the phone, counted at once, and sent once when the signal returns.
+The website installs as an app, and that is the simplest way to use it. `mobile` holds a separate Android app (Expo and React Native) with the same five screens. It uses the budget rules in `lib` and the API below, so both always show the same numbers. An expense added without signal is kept on the phone, counted at once, and sent once when the signal returns.
 
 To get an APK, open **Actions → Android app → Run workflow** on GitHub, then download **within-apk** from the finished run. It also builds when `mobile` or the shared rules change. This APK is for trying the app out: it is signed with the public test key that comes with React Native, so it cannot go on Google Play as it is.
 
@@ -129,6 +136,8 @@ New tables holding user data need a `user_id`, a policy and a grant, as in `migr
 - Removing a category that has expenses archives it, so past months stay complete.
 - Income is a transaction with no category (`categoryId: null`).
 - Repeating payments are recorded when the app is next opened, each on its own date. Deleting a recorded one does not bring it back.
+- An expense is written to the device before it is sent, with its own id, so a lost reply or a second try cannot record it twice. Everything else needs a connection.
+- `public/sw.js` keeps the screens, `lib/kept.ts` the numbers, and `lib/outbox.ts` the unsent expenses.
 - Money put towards a goal is not counted as spending.
 - Limit suggestions need three finished months of spending.
 

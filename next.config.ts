@@ -3,8 +3,10 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   output: process.env.VERCEL ? undefined : "standalone", // Standalone is for the Docker image.
   poweredByHeader: false,
+  env: { NEXT_PUBLIC_BUILD: String(Date.now()) }, // Tells an open app that a new version is out.
   async headers() {
     return [
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
       {
         source: "/:path*",
         headers: [

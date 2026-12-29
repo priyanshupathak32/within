@@ -4,7 +4,7 @@ import { AppState } from "react-native";
 import { today as localToday } from "../../lib/budget";
 import { api, clearFiles, endSession, loadToken, messageOf, readFile, RequestError, saveToken, whenSignedOut, writeFile } from "./api";
 import { formatMoney } from "./format";
-import { Outbox, type Entry, type Waiting } from "./outbox";
+import { Outbox, outcomeOf, type Entry, type Waiting } from "../../lib/outbox";
 
 export type User = { id: string; email: string; name: string; currency: string; emailVerified: boolean };
 export type Budget = { id: string; name: string; currency: string; personal: boolean; role: "owner" | "member" };
@@ -79,7 +79,19 @@ export function AppProvider({ me, put: store, children }: { me: Me; put: (m: Me)
   const [version, setVersion] = useState(0);
   const [waiting, setWaiting] = useState<Waiting[]>([]);
   const refresh = useCallback(() => setVersion((n) => n + 1), []);
-  const outbox = useMemo(() => new Outbox(`outbox:${user.id}`, setWaiting), [user.id]);
+  const outbox = useMemo(() => new Outbox({
+    read: async () => (await readFile<Waiting[]>(`outbox:${user.id}`)) ?? [],
+    write: (items) => writeFile(`outbox:${user.id}`, items),
+    changed: setWaiting,
+    async send({ budget: about, problem: _, ...body }) {
+      try {
+        await api("/transactions", "POST", body, about);
+        return "sent";
+      } catch (e) {
+        return outcomeOf(e instanceof RequestError ? e.status : 0, messageOf(e));
+      }
+    },
+  }), [user.id]);
   const ready = useMemo(() => outbox.open(), [outbox]);
 
   const reloadMe = useCallback(async () => {

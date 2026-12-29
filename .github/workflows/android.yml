@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["mobile/**", "lib/budget.ts", "lib/guess.ts", ".github/workflows/android.yml"]
+    paths: ["mobile/**", "lib/budget.ts", "lib/guess.ts", "lib/outbox.ts", ".github/workflows/android.yml"]
 permissions: { contents: read }
 concurrency: { group: android, cancel-in-progress: true }
 jobs:

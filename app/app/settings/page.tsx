@@ -1,7 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { ConfirmButton } from "@/components/plan";
 import { useApp } from "@/components/shell";
+import { forgetKept, writeWaiting } from "@/lib/kept";
 import { CURRENCIES } from "@/lib/budget";
 import { api, inBudget, useSubmit } from "@/lib/client";
 
@@ -83,16 +85,22 @@ function Leave() {
   const [open, setOpen] = useState(false);
   const out = useSubmit();
   const del = useSubmit();
+  const { user, waiting } = useApp();
+  const leave = async () => { writeWaiting(user.id, []); await forgetKept(); location.assign("/"); };
+  const signOut = () => out.run(async () => { await api("/auth/logout", "POST"); await leave(); });
   const remove = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(e.currentTarget));
-    del.run(async () => { await api("/me", "DELETE", body); location.assign("/"); });
+    del.run(async () => { await api("/me", "DELETE", body); await leave(); });
   };
   return (
     <section className="panel stack">
       <h2>Leave</h2>
+      {waiting.length > 0 && <p>{waiting.length} {waiting.length === 1 ? "expense hasn’t" : "expenses haven’t"} been sent yet. Signing out loses {waiting.length === 1 ? "it" : "them"}.</p>}
       <div className="row">
-        <button className="btn plain" disabled={out.busy} onClick={() => out.run(async () => { await api("/auth/logout", "POST"); location.assign("/"); })}>Sign out</button>
+        {waiting.length > 0
+          ? <ConfirmButton label="Sign out and lose unsent expenses" disabled={out.busy} onConfirm={signOut}>Sign out</ConfirmButton>
+          : <button className="btn plain" disabled={out.busy} onClick={signOut}>Sign out</button>}
         {!open && <button className="btn plain" onClick={() => setOpen(true)}>Delete account</button>}
       </div>
       {out.error && <p className="error" role="alert">{out.error}</p>}

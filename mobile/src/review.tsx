@@ -2,7 +2,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import { addMonths, advice, daysIn, monthView, owed, type Summary, type Transfer } from "../../lib/budget";
 import { monthName, monthOnly } from "./format";
 import { MonthBar } from "./month";
-import { withWaiting } from "./outbox";
+import { withWaiting } from "../../lib/outbox";
 import { Page } from "./page";
 import { useApp, useChange, useGet } from "./state";
 import { Button, Card, Loading, Meter, onBand, Problem, Row, Text, Track, useTheme } from "./ui";

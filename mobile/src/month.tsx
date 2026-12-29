@@ -4,7 +4,7 @@ import { addMonths, daysIn, dueIn, monthView, parseMoney, type Repeat, type Summ
 import { EntrySheet, type Transaction } from "./add";
 import { api, messageOf } from "./api";
 import { dayName, monthName } from "./format";
-import { withWaiting } from "./outbox";
+import { withWaiting } from "../../lib/outbox";
 import { Page } from "./page";
 import { useApp, useChange, useGet } from "./state";
 import { Arrow, Button, Card, Field, Loading, Meter, onBand, Problem, Row, Text, useTheme, type Say } from "./ui";

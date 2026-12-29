@@ -8,7 +8,8 @@
     "**/*.ts",
     "**/*.tsx",
     "../lib/budget.ts",
-    "../lib/guess.ts"
+    "../lib/guess.ts",
+    "../lib/outbox.ts"
   ],
   "exclude": [
     "node_modules",

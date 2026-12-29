@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { forgetKept } from "@/lib/kept";
 import { api, useSubmit } from "@/lib/client";
 
 type Mode = "login" | "signup" | "forgot" | "reset" | "verify";
@@ -16,6 +17,8 @@ export function AuthForm({ mode, token, next }: { mode: Mode; token?: string; ne
   const { busy, error, run } = useSubmit();
   const [done, setDone] = useState(false);
   const c = copy[mode];
+  // Seen only when signed out, so nothing of the last session should stay readable.
+  useEffect(() => { if (mode === "login") void forgetKept(); }, [mode]);
   const keep = next ? `?next=${encodeURIComponent(next)}` : "";
 
   const submit = (e: React.FormEvent<HTMLFormElement>) => {

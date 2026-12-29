@@ -7,13 +7,14 @@ import { TransactionForm, type Saved } from "@/components/transaction-form";
 import { TransactionList } from "@/components/transaction-list";
 import { daysIn, dueIn, monthView, type Repeat, type Summary } from "@/lib/budget";
 import { dayName, messageOf, monthName, useApi } from "@/lib/client";
+import { withWaiting, type Waiting } from "@/lib/outbox";
 
 type Toast = { text: string; undo?: () => Promise<unknown> };
 
 export default function MonthPage() {
-  const { money, today } = useApp();
+  const { money, today, user, budget, budgets, waiting, discard } = useApp();
   const { month, current } = useMonth();
-  const { data, error, reload } = useApi<Summary>(`/summary?month=${month}`);
+  const { data: known, error, reload } = useApi<Summary>(`/summary?month=${month}`);
   const repeats = useApi<{ repeats: Repeat[] }>("/repeats");
   const [version, setVersion] = useState(0);
   const [filter, setFilter] = useState("");
@@ -25,6 +26,10 @@ export default function MonthPage() {
     return () => clearTimeout(t);
   }, [toast]);
 
+  const here = waiting.filter((w) => w.budget === (budget.id === user.id ? "" : budget.id));
+  // Refused because this person left the budget: shown in their own, or nobody would ever see it.
+  const lost = budget.personal ? waiting.filter((w) => w.budget && !budgets.some((b) => b.id === w.budget)) : [];
+  const data = known && withWaiting(known, here);
   if (error && !data) return <LoadError message={error} retry={reload} />;
   if (!data) return <div className="band" style={{ minHeight: 240 }}><div className="wrap"><MonthNav /><p className="mute">Loading…</p></div></div>;
 
@@ -33,7 +38,7 @@ export default function MonthPage() {
 
   const v = monthView(data);
   const refresh = (t: Toast) => { reload(); repeats.reload(); setVersion((n) => n + 1); setToast(t); };
-  const added = ({ transaction: t, message }: Saved) => {
+  const added = ({ transaction: t, message, waiting: kept }: Saved) => {
     if (!t) return refresh({ text: message ?? "Saved." });
     const m = t.spentOn.slice(0, 7);
     let text = `Added ${money(t.amount)}.`;
@@ -46,7 +51,7 @@ export default function MonthPage() {
         text += left < 0 ? ` ${line.name} is ${money(-left)} over its limit.` : ` ${line.name} has ${money(left)} left.`;
       }
     }
-    refresh({ text });
+    refresh({ text: kept ? `${text} It’s kept on this device until you’re back online.` : text });
   };
   const undo = (t: Toast) => t.undo!().then(() => refresh({ text: "Restored." }), (e) => setToast({ text: messageOf(e) }));
 
@@ -96,6 +101,8 @@ export default function MonthPage() {
       </div>
       <div className="wrap cols">
         <section>
+          <Unsent items={here.filter((w) => w.spentOn.startsWith(month))} names={names} money={money} discard={discard} title="Waiting to send" about="Kept on this device and already counted above." />
+          <Unsent items={lost} names={names} money={money} discard={discard} title="Not saved" about="You’re no longer in the shared budget meant for this." />
           {due.length > 0 && (
             <div className="due">
               <h2>Still to come</h2>
@@ -125,5 +132,29 @@ export default function MonthPage() {
         )}
       </div>
     </main>
+  );
+}
+
+function Unsent({ items, names, money, discard, title, about }: { items: Waiting[]; names: Map<string, string>; money: (n: number) => string; discard: (id: string) => Promise<void>; title: string; about: string }) {
+  if (!items.length) return null;
+  return (
+    <div className="due">
+      <h2>{title}</h2>
+      <p className="small mute">{about}</p>
+      <ul>
+        {items.map((w) => (
+          <li key={w.id} style={{ flexWrap: "wrap" }}>
+            <span><strong>{w.categoryId ? names.get(w.categoryId) ?? "Expense" : "Income"}</strong> <span className="small mute">{w.note}</span></span>
+            <strong>{money(w.amount)}</strong>
+            {w.problem && (
+              <span className="row between" style={{ width: "100%" }}>
+                <span className="error small">Not saved: {w.problem}</span>
+                <button className="btn plain" aria-label={`Discard ${money(w.amount)}`} onClick={() => discard(w.id)}>Discard</button>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

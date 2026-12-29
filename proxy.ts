@@ -10,6 +10,7 @@ export function proxy(req: NextRequest) {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self'",
+    "worker-src 'self'",
     `connect-src 'self'${dev ? " ws:" : ""}`,
     "object-src 'none'",
     "base-uri 'none'",
@@ -26,5 +27,5 @@ export function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|icon.svg|icon-|apple-icon|manifest).*)"],
+  matcher: ["/((?!api|_next/static|_next/image|icon.svg|sw.js|icon-|apple-icon|manifest).*)"],
 };
