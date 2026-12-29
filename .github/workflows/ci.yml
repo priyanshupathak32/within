@@ -20,6 +20,9 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
+      - run: npm ci && npm run typecheck && npm run build:test
+        working-directory: mobile
+      - run: npm run e2e:mobile
       - run: npm audit --omit=dev --audit-level=high
 
   # Informative: a failure here is worth reading but does not fail the build.

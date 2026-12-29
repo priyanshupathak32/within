@@ -205,7 +205,7 @@ test("carrying what is left into the next month", async ({ page }) => {
   await spend(page, ids.Fun!, 1800, "2026-11-10");
   await page.goto("/app/limits");
   const groceries = page.getByLabel("Add what’s left of Groceries to next month");
-  await groceries.check();
+  await groceries.click();
   await expect(groceries).toBeEnabled();
   await page.reload();
   await expect(groceries).toBeChecked();
@@ -229,7 +229,8 @@ test("carrying what is left into the next month", async ({ page }) => {
   await expect(page.getByRole("row", { name: /Groceries/ }).locator("td.over")).toHaveCount(0);
 
   await page.goto("/app/limits");
-  await groceries.uncheck();
+  await groceries.click();
+  await expect(groceries).not.toBeChecked();
   await expect(groceries).toBeEnabled();
   await page.goto("/app");
   await expect(heading(page, "₹1,500 left")).toBeVisible(); // This month keeps what it was given.

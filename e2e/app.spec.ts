@@ -189,12 +189,14 @@ test("forgotten password", async ({ page }) => {
 test("a lost reply and a retry record one expense", async ({ page }) => {
   await account(page);
   await page.goto("/app");
-  let drop = true;
-  await page.route("**/api/v1/transactions", async (route) => {
-    if (route.request().method() !== "POST" || !drop) return route.fallback();
-    drop = false;
-    await route.fetch(); // It reaches the server, but the answer never comes back.
-    await route.abort();
+  await page.evaluate(() => {
+    const real = window.fetch;
+    window.fetch = async (url, init) => {
+      const reply = await real(url, init); // It reaches the server, but the answer never comes back.
+      if (init?.method !== "POST" || !String(url).endsWith("/transactions")) return reply;
+      window.fetch = real;
+      throw new TypeError("connection lost");
+    };
   });
   await addExpense(page, "Groceries", "300", "Once");
   await expect(page.getByText("You seem to be offline.")).toBeVisible();

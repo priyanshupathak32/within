@@ -15,7 +15,8 @@ const HINTS: [RegExp, RegExp][] = [
   [/\brent\b|landlord/, /rent|hous|home/],
 ];
 
-const words = (s: string) => new Set(s.toLowerCase().match(/\p{L}{3,}/gu) ?? []);
+// Letters of any script, without \\p{L}: the phone app's JavaScript engine may not know it.
+const words = (s: string) => new Set(s.toLowerCase().match(/[a-z\u00c0-\u1fff\u2c00-\u2fef\u3040-\uffef]{3,}/g) ?? []);
 
 /** Returns a function so that the history is prepared once for many rows. */
 export function guesser(known: Known[], categories: Category[]) {

@@ -14,7 +14,8 @@
     "migrate": "node --env-file-if-exists=.env scripts/migrate.mjs",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "e2e:mobile": "playwright test -c playwright.mobile.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/schibsted-grotesk": "^6.0.1",

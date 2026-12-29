@@ -38,6 +38,14 @@ It works on phones and in light and dark mode, can be installed from the browser
 
 The people and amounts in these pictures are made up.
 
+## The phone app
+
+`mobile` holds an Android app (Expo and React Native) with the same five screens. It uses the budget rules in `lib` and the API below, so both always show the same numbers. An expense added without signal is kept on the phone, counted at once, and sent once when the signal returns.
+
+To get an APK, open **Actions → Android app → Run workflow** on GitHub, then download **within-apk** from the finished run. It also builds when `mobile` or the shared rules change. This APK is for trying the app out: it is signed with the public test key that comes with React Native, so it cannot go on Google Play as it is.
+
+To work on it, run `npm install` and `npx expo start` in `mobile`. Set `EXPO_PUBLIC_WEB_URL` to use a server other than the live one. Importing statements, exporting and changing a password are done on the website.
+
 ## Built with
 
 Next.js, React and TypeScript, with Postgres for storage and any SMTP service for email. The live app runs on Vercel, Neon and Brevo.
@@ -48,7 +56,8 @@ Next.js, React and TypeScript, with Postgres for storage and any SMTP service fo
 | `components` | Screens and forms used by the pages |
 | `lib` | Budget rules, statement reading, category guesses, sign-in, database access |
 | `migrations` | Database changes, applied in order |
-| `tests`, `e2e` | API and browser tests |
+| `mobile` | The Android app |
+| `tests`, `e2e`, `e2e-mobile` | API, browser and phone app tests |
 
 ## Run it yourself
 
@@ -163,6 +172,7 @@ Both need Postgres on localhost with a user `within`, password `within`, that ma
 npm test                              # rules, API, and isolation between users
 npx playwright install chromium       # once
 npm run build && npm run e2e          # every screen in a real browser
+(cd mobile && npm ci && npm run build:test) && npm run e2e:mobile   # the phone app's screens
 ```
 
 The browser tests also check accessibility in both themes, narrow phones, lost connections and the turn of the year. Set `TEST_DATABASE_URL` or `E2E_DATABASE_URL` to use another server; the database name must end in `_test`.

@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "Within",
+    "slug": "within",
+    "version": "1.0.0",
+    "scheme": "within",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#3b1c46",
+    "icon": "./assets/icon.png",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.priyanshupathak.within"
+    },
+    "android": {
+      "package": "com.priyanshupathak.within",
+      "versionCode": 1,
+      "allowBackup": false,
+      "permissions": [
+        "android.permission.INTERNET"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#3b1c46",
+        "foregroundImage": "./assets/icon-front.png",
+        "monochromeImage": "./assets/icon-mono.png"
+      },
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.VIBRATE"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-secure-store"
+    ]
+  }
+}

@@ -6,7 +6,8 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 10_000 },
   retries: process.env.CI ? 1 : 0,
-  reporter: "list",
+  // On GitHub each failure is also shown on the run page, readable without signing in.
+  reporter: process.env.CI ? [["list"], ["github"]] : "list",
   use: {
     browserName: (process.env.BROWSER as "chromium" | "firefox" | "webkit") || "chromium",
     baseURL: "http://localhost:3200",
