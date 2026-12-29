@@ -22,6 +22,8 @@ let cached: z.infer<typeof schema> | undefined;
 export function env() {
   if (cached) return cached;
   const given = Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== ""));
+  // Vercel supplies its own public address; APP_URL overrides it.
+  if (!given.APP_URL && given.VERCEL_PROJECT_PRODUCTION_URL) given.APP_URL = `https://${given.VERCEL_PROJECT_PRODUCTION_URL}`;
   const parsed = schema.safeParse(given);
   if (!parsed.success) throw new Error(`Bad configuration:\n${z.prettifyError(parsed.error)}`);
   return (cached = parsed.data);

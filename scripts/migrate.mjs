@@ -2,7 +2,10 @@
 import { readdir, readFile } from "node:fs/promises";
 import pg from "pg";
 
-const url = process.env.MIGRATE_DATABASE_URL || process.env.DATABASE_URL;
+// Preview deployments build unmerged code: they must not change the live database.
+if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production") process.exit(0);
+
+const url = process.env.MIGRATE_DATABASE_URL || process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is not set");
 
 const dir = new URL("../migrations/", import.meta.url);

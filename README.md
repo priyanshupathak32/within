@@ -38,6 +38,15 @@ The database user that runs migrations must be allowed to create roles. If the a
 
 Set `TRUSTED_PROXY_HOPS` to the number of proxies in front of the app. Too high a number lets a visitor fake their IP address and dodge the sign-in throttle.
 
+### Free setup: Vercel, Neon and Brevo
+
+1. On Vercel, import this repository, and add a Neon Postgres database to the project from the Storage tab, in Singapore. That sets `DATABASE_URL` and `DATABASE_URL_UNPOOLED`.
+2. On Brevo, verify a sender address and create an SMTP key.
+3. In the Vercel project's environment variables, for Production, set `SMTP_URL` to `smtp://LOGIN:KEY@smtp-relay.brevo.com:587` (write any `@` in the login as `%40`) and `MAIL_FROM` to the verified sender.
+4. Redeploy. Each production build runs the migrations first.
+
+`APP_URL` is only needed if Vercel's production address is not the one people use. Leave `TRUSTED_PROXY_HOPS` at 1. Vercel's free plan is for personal, non-commercial use.
+
 ### Before opening it to the public
 
 - Turn on automatic database backups, and restore one to check it works.
