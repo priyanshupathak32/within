@@ -97,7 +97,9 @@ Also set `APP_URL` to the address people use, starting with `https://`. A build 
 
 ## How users are kept apart
 
-Every query on someone’s own data goes through `withUser()` in `lib/db.ts`. It switches to the `within_app` database role, which has row-level security: Postgres returns only the signed-in user's rows, even if a query forgets to filter. That role cannot read the account tables at all. The tests check both, and fail if a new table with a `user_id` has no row-level security.
+Every query on someone’s own data goes through `withUser()` in `lib/db.ts`. It switches to the `within_app` database role, which has row-level security: Postgres returns only the signed-in user's rows, even if a query forgets to filter. That role cannot read the account tables at all. Every deployment proves this on the real database before it goes live, and stops if any table is exposed.
+
+`tests/tenancy.test.ts` attacks every route as another user. It finds routes and tables by itself, so new ones are covered. Each user can store up to `MAX_TRANSACTIONS_PER_USER` transactions, so nobody can fill the shared database.
 
 New tables holding user data need a `user_id`, a policy and a grant, as in `migrations/002_money_plan.sql`.
 

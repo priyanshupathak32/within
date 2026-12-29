@@ -1,4 +1,6 @@
 import type { Db } from "./db";
+import { env } from "./env";
+import { ApiError } from "./http";
 import type { Summary } from "./budget";
 import { addMonths } from "./budget";
 
@@ -71,3 +73,13 @@ export async function setLimit(db: Db, userId: string, categoryId: string, limit
 }
 
 export const transactionColumns = `id, category_id as "categoryId", amount, spent_on as "spentOn", note, created_at as "createdAt", repeat_id as "repeatId"`;
+
+/** How many more transactions this user may record. */
+export async function room(db: Db) {
+  const { rows } = await db.query("select count(*)::int as n from transactions");
+  return env().MAX_TRANSACTIONS_PER_USER - rows[0].n;
+}
+export async function needRoom(db: Db, count: number) {
+  if ((await room(db)) < count)
+    throw new ApiError(409, "full", `You can keep up to ${env().MAX_TRANSACTIONS_PER_USER.toLocaleString("en")} transactions. Delete some older ones to add more.`);
+}

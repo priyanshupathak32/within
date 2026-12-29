@@ -13,12 +13,15 @@ export const PATCH = route(async (c) => {
   await withUser(c.user.id, async (db) => {
     const { rowCount } = await db.query("update accounts set name = coalesce($2, name) where id = $1", [id, b.name ?? null]);
     if (!rowCount) throw missing();
-    if (b.balance !== undefined)
+    if (b.balance !== undefined) {
+      if ((await db.query("select from balances where account_id = $1 and on_date <> $2", [id, b.on])).rowCount! >= 4000)
+        throw new ApiError(409, "full", "This account has too many past balances. Start a new one.");
       await db.query(
         `insert into balances (user_id, account_id, on_date, amount) values ($1, $2, $3, $4)
          on conflict (account_id, on_date) do update set amount = excluded.amount`,
         [c.user.id, id, b.on, b.balance],
       );
+    }
   });
   return null;
 });

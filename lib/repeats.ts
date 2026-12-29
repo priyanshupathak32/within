@@ -1,5 +1,6 @@
 import { occurrence, type Repeat } from "./budget";
 import type { Db } from "./db";
+import { room } from "./store";
 
 export const repeatColumns = `id, category_id as "categoryId", amount, note, every, starts_on as "startsOn", times, done, next_on as "nextOn"`;
 const MAX_PER_RUN = 400;
@@ -10,12 +11,14 @@ const MAX_PER_RUN = 400;
  */
 export async function recordDue(db: Db, userId: string, today: string) {
   const { rows } = await db.query(`select ${repeatColumns} from repeats where next_on <= $1 order by id for update`, [today]);
+  if (!rows.length) return 0;
+  let space = await room(db); // At the cap, payments wait rather than fail the visit.
   let made = 0;
   for (const r of rows as Repeat[]) {
     let n = r.done;
     const dates: string[] = [];
     let next: string | null = r.nextOn;
-    while (next && next <= today && dates.length < MAX_PER_RUN) {
+    while (next && next <= today && dates.length < Math.min(MAX_PER_RUN, space)) {
       dates.push(next);
       n++;
       next = r.times && n >= r.times ? null : occurrence(r.startsOn, r.every, n);
@@ -27,6 +30,7 @@ export async function recordDue(db: Db, userId: string, today: string) {
     );
     await db.query("update repeats set done = $2, next_on = $3 where id = $1", [r.id, n, next]);
     made += dates.length;
+    space -= dates.length;
   }
   return made;
 }

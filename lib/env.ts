@@ -10,6 +10,8 @@ const schema = z
     // How many reverse proxies you run in front of the app. Decides which
     // X-Forwarded-For entry can be believed.
     TRUSTED_PROXY_HOPS: z.coerce.number().int().min(1).default(1),
+    // Everyone shares one database, so no one person may fill it.
+    MAX_TRANSACTIONS_PER_USER: z.coerce.number().int().min(1).default(50_000),
     DB_POOL_MAX: z.coerce.number().int().min(1).default(10),
   })
   .refine((e) => e.NODE_ENV !== "production" || e.SMTP_URL, {

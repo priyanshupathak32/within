@@ -3,6 +3,7 @@ import { withUser } from "@/lib/db";
 import { ApiError, onPgError, route } from "@/lib/http";
 import { believableToday, recordDue, repeatColumns } from "@/lib/repeats";
 import { date, newTransaction } from "@/lib/schemas";
+import { needRoom } from "@/lib/store";
 
 export const GET = route(async (c) =>
   withUser(c.user.id, async (db) => ({
@@ -23,11 +24,14 @@ export const POST = route(async (c) => {
   const out = await withUser(c.user.id, async (db) => {
     const { rows: n } = await db.query("select count(*)::int as n from repeats");
     if (n[0].n >= 200) throw new ApiError(409, "too_many", "You can have up to 200 repeating payments.");
+    await needRoom(db, 1);
     await db.query(
       `insert into repeats (id, user_id, category_id, amount, note, every, starts_on, times, next_on)
        values (coalesce($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8, $7) on conflict (id) do nothing`,
       [b.id ?? null, c.user.id, b.categoryId, b.amount, b.note, b.every, b.startsOn, b.times],
     );
+    // Nothing there means the id belongs to someone else.
+    if (b.id && !(await db.query("select from repeats where id = $1", [b.id])).rowCount) throw new ApiError(409, "id_taken", "Could not save that. Try again.");
     return { recorded: await recordDue(db, c.user.id, believableToday(b.today)) };
   }).catch(onPgError("23503", new ApiError(400, "bad_category", "Choose one of your categories.")));
   return Response.json(out, { status: 201 });

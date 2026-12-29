@@ -3,7 +3,7 @@ import { addMonths } from "@/lib/budget";
 import { withUser } from "@/lib/db";
 import { ApiError, onPgError, route } from "@/lib/http";
 import { month, newTransaction, uuid } from "@/lib/schemas";
-import { transactionColumns } from "@/lib/store";
+import { needRoom, transactionColumns } from "@/lib/store";
 
 const cursorShape = z.tuple([z.iso.date(), z.iso.datetime(), z.uuid()]);
 
@@ -56,6 +56,7 @@ export const GET = route(async (c) => {
 export const POST = route(async (c) => {
   const b = await c.body(newTransaction);
   const row = await withUser(c.user.id, async (db) => {
+    await needRoom(db, 1);
     const { rows } = await db.query(
       `insert into transactions (id, user_id, category_id, amount, spent_on, note)
        values (coalesce($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6)

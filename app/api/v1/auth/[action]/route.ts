@@ -41,7 +41,10 @@ const actions: Record<string, Parameters<typeof publicRoute>[0]> = {
   async login(c) {
     const b = await c.body(z.object({ email, password, client }));
     await rateLimit(`login-ip:${c.ip}`, 60, 900);
-    await rateLimit(`login:${b.email.toLowerCase()}`, 15, 900);
+    // Tight per address and place, loose per address, so that a stranger
+    // guessing from elsewhere cannot lock the owner out.
+    await rateLimit(`login:${b.email.toLowerCase()}:${c.ip}`, 15, 900);
+    await rateLimit(`login:${b.email.toLowerCase()}`, 200, 900);
     const { rows } = await pool().query(`select password_hash, ${userColumns} from users where lower(email) = lower($1)`, [b.email]);
     if (!(await checkPassword(b.password, rows[0]?.password_hash)))
       throw new ApiError(401, "bad_login", "That email and password do not match.");
@@ -58,7 +61,8 @@ const actions: Record<string, Parameters<typeof publicRoute>[0]> = {
   async forgot(c) {
     const b = await c.body(z.object({ email }));
     await rateLimit(`forgot-ip:${c.ip}`, 20, 3600);
-    await rateLimit(`forgot:${b.email.toLowerCase()}`, 5, 3600);
+    await rateLimit(`forgot:${b.email.toLowerCase()}:${c.ip}`, 5, 3600);
+    await rateLimit(`forgot:${b.email.toLowerCase()}`, 20, 3600);
     const { rows } = await pool().query("select id, email from users where lower(email) = lower($1)", [b.email]);
     if (rows[0]) resetMail(rows[0].email, await asSystem((db) => createEmailToken(db, rows[0].id, "reset")));
     return null; // The same answer whether or not the account exists.

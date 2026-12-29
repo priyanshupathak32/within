@@ -38,6 +38,30 @@ try {
     console.log(`applied ${name}`);
   }
   console.log("database is up to date");
+  await proveIsolation();
 } finally {
   await db.end();
+}
+
+/** Refuses to release a version on a database where users could see each other. */
+async function proveIsolation() {
+  const { rows: open } = await db.query(`
+    select c.relname from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attname = 'user_id' and not a.attisdropped
+     where c.relkind = 'r' and c.relnamespace = current_schema()::regnamespace
+       and not c.relrowsecurity and c.relname not in ('sessions', 'email_tokens')`);
+  if (open.length) throw new Error(`No row-level security on: ${open.map((r) => r.relname).join(", ")}`);
+  const { rows: role } = await db.query("select rolsuper or rolbypassrls as bypass from pg_roles where rolname = 'within_app'");
+  if (role[0]?.bypass !== false) throw new Error("The within_app role can bypass row-level security");
+
+  const { rows: tables } = await db.query("select relname from pg_class where relkind = 'r' and relrowsecurity and relnamespace = current_schema()::regnamespace");
+  await db.query("begin read only");
+  await db.query("set local role within_app");
+  for (const { relname } of tables) {
+    // A made-up user, so any row at all belongs to somebody else.
+    await db.query("select set_config('app.user_id', gen_random_uuid()::text, true)");
+    const { rowCount } = await db.query(`select from "${relname}" limit 1`);
+    if (rowCount) throw new Error(`Rows in ${relname} are visible to the wrong user`);
+  }
+  await db.query("rollback");
+  console.log(`isolation holds on ${tables.length} tables`);
 }

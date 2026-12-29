@@ -23,6 +23,7 @@ export const POST = route(async (c) => {
     if (!(await db.query("select from goals where id = $1 for update", [id])).rowCount) throw missing();
     const { rows } = await db.query("select coalesce(sum(amount), 0)::bigint as saved from goal_entries where goal_id = $1", [id]);
     if (b.take && b.amount > rows[0].saved) throw new ApiError(400, "not_enough", "That is more than you have saved for this goal.");
+    if ((await db.query("select from goal_entries where goal_id = $1", [id])).rowCount! >= 2000) throw new ApiError(409, "full", "This goal has too many entries. Start a new one.");
     await db.query("insert into goal_entries (user_id, goal_id, amount) values ($1, $2, $3)", [c.user.id, id, b.take ? -b.amount : b.amount]);
   });
   return null;

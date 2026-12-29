@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { withUser } from "@/lib/db";
-import { ApiError, onPgError, route } from "@/lib/http";
+import { ApiError, onPgError, rateLimit, route } from "@/lib/http";
 import { newTransaction } from "@/lib/schemas";
+import { needRoom } from "@/lib/store";
 
 /**
  * Adds many transactions at once, all or none. Rows that were already in the
@@ -10,8 +11,10 @@ import { newTransaction } from "@/lib/schemas";
  */
 export const POST = route(async (c) => {
   const b = await c.body(z.object({ items: z.array(newTransaction.omit({ id: true })).min(1, "There is nothing to import.").max(2000, "Import up to 2,000 rows at a time.") }), 1_000_000);
-  const { rowCount } = await withUser(c.user.id, (db) =>
-    db.query(
+  await rateLimit(`import:${c.user.id}`, 60, 3600);
+  const { rowCount } = await withUser(c.user.id, async (db) => {
+    await needRoom(db, b.items.length);
+    return db.query(
       `with items as (
          select * from rows from (jsonb_to_recordset($2::jsonb) as ("categoryId" uuid, amount bigint, "spentOn" date, note text)) with ordinality as x("categoryId", amount, "spentOn", note, ord)),
        numbered as (
@@ -26,7 +29,7 @@ export const POST = route(async (c) => {
         where i.nth > coalesce(h.n, 0)
         order by i.ord desc`,
       [c.user.id, JSON.stringify(b.items)],
-    ),
-  ).catch(onPgError("23503", new ApiError(400, "bad_category", "One of the categories no longer exists. Reload and try again.")));
+    );
+  }).catch(onPgError("23503", new ApiError(400, "bad_category", "One of the categories no longer exists. Reload and try again.")));
   return { added: rowCount!, skipped: b.items.length - rowCount! };
 });
