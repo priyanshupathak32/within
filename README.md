@@ -4,25 +4,32 @@
 
 **Live app: [within-nu.vercel.app](https://within-nu.vercel.app)**
 
-Set a monthly limit for each kind of spending, log what you spend, and see at month end which limits held and which didn’t.
+Set a monthly limit for each kind of spending, log what you spend, and see at month end which limits held. Bills, income, savings goals and net worth are there when you want them.
 
-![This month: what is left, a form to add an expense, and each category against its limit](docs/month.png)
+![The month: what is left, a form to add an expense, bills still to come, and each category against its limit](docs/month.png)
 
 ## What it does
 
-- **Log an expense in seconds.** Pick a category, type the amount, done. You see straight away what is left of that limit.
-- **Know your pace.** The month bar compares spending with the date and says how much a day you can still spend.
-- **Review the month.** See where you went over and by how much, next to the five months before it.
-- **Set limits that fit.** When a limit keeps failing, Within suggests a realistic one. Past months keep the limits they had.
-- **Keep your data yours.** Search, edit, undo, export to CSV, or delete the whole account.
+**Month.** Add an expense in a few seconds: type a note and the category fills itself in. See what is left, what is spoken for by bills still to come, and how much a day you can spend.
 
-It works on phones and in light and dark mode, and supports 11 currencies.
+**Review.** See where you went over and by how much, how much of your income you kept, and six months side by side. When a limit keeps failing, Within suggests a realistic one. Past months keep the limits they had.
 
-![Month-end review: categories against their limits, a suggested change, and six months side by side](docs/review.png)
+**Plan.** Set limits, add rent, EMIs, subscriptions and pay once so each is recorded on its date, and save towards goals with a monthly amount worked out for you.
+
+**Net worth.** Track what you have and what you owe, and watch the difference change over a year.
+
+**Import and export.** Read a bank statement in CSV form on your own device, check it, and save. Importing the same file twice adds nothing twice. Download everything, or delete the whole account, at any time.
+
+It works on phones and in light and dark mode, can be installed from the browser as an app, and supports 11 currencies.
+
+![Month-end review: categories against their limits, suggested changes, and six months side by side](docs/review.png)
+
+![Net worth: a year's trend, with accounts and loans below](docs/worth.png)
 
 <p>
-  <img src="docs/phone-month.png" width="280" alt="This month on a phone, in dark mode">
-  <img src="docs/phone-review.png" width="280" alt="The review on a phone, in dark mode">
+  <img src="docs/phone-month.png" width="260" alt="The month on a phone, in dark mode">
+  <img src="docs/phone-goals.png" width="260" alt="Goals on a phone, in dark mode">
+  <img src="docs/phone-worth.png" width="260" alt="Net worth on a phone, in dark mode">
 </p>
 
 The people and amounts in these pictures are made up.
@@ -35,7 +42,7 @@ Next.js, React and TypeScript, with Postgres for storage and any SMTP service fo
 | --- | --- |
 | `app` | Pages, and the API under `app/api/v1` |
 | `components` | Screens and forms used by the pages |
-| `lib` | Budget rules, sign-in, database access |
+| `lib` | Budget rules, statement reading, category guesses, sign-in, database access |
 | `migrations` | Database changes, applied in order |
 | `tests`, `e2e` | API and browser tests |
 
@@ -90,15 +97,18 @@ Also set `APP_URL` to the address people use, starting with `https://`. A build 
 
 ## How users are kept apart
 
-Every query on categories, limits and transactions goes through `withUser()` in `lib/db.ts`. It switches to the `within_app` database role, which has row-level security: Postgres returns only the signed-in user's rows, even if a query forgets to filter. That role cannot read the account tables at all. `tests/api.test.ts` checks both.
+Every query on someone’s own data goes through `withUser()` in `lib/db.ts`. It switches to the `within_app` database role, which has row-level security: Postgres returns only the signed-in user's rows, even if a query forgets to filter. That role cannot read the account tables at all. The tests check both, and fail if a new table with a `user_id` has no row-level security.
 
-New tables holding user data need a `user_id`, a policy and a grant, as in `migrations/001_init.sql`.
+New tables holding user data need a `user_id`, a policy and a grant, as in `migrations/002_money_plan.sql`.
 
 ## Rules worth knowing
 
 - Amounts are whole numbers of paise or cents.
 - A limit has a start month. Changing it never alters how earlier months are judged.
 - Removing a category that has expenses archives it, so past months stay complete.
+- Income is a transaction with no category (`categoryId: null`).
+- Repeating payments are recorded when the app is next opened, each on its own date. Deleting a recorded one does not bring it back.
+- Money put towards a goal is not counted as spending.
 - Limit suggestions need three finished months of spending.
 
 ## API
@@ -114,8 +124,15 @@ All under `/api/v1`, JSON in and out. Errors look like `{ "error": { "code", "me
 | `PATCH`, `DELETE /categories/:id` | Rename, change limit (`limit` with `from`), archive |
 | `GET /transactions?month=&category=&q=&cursor=`, `POST /transactions` | List by page, add |
 | `PATCH`, `DELETE /transactions/:id` | Edit, delete |
-| `GET /summary?month=2026-12&months=6` | Spend and limit per category per month |
-| `GET /export` | All expenses as CSV |
+| `GET /summary?month=2026-12&months=6` | Spend and limit per category, and income, per month |
+| `POST /transactions/import` | Add up to 2,000 at once, skipping those already there |
+| `GET /suggestions` | The last category used for each note |
+| `GET`, `POST /repeats`, `PATCH`, `DELETE /repeats/:id` | Repeating payments |
+| `POST /repeats/run` with `today` | Record what has come due; call it when the app opens |
+| `GET`, `POST /goals`, `PATCH`, `DELETE /goals/:id` | Savings goals |
+| `POST /goals/:id` | Put money in, or take it out with `"take": true` |
+| `GET /accounts?month=2026-12`, `POST /accounts`, `PATCH`, `DELETE /accounts/:id` | Balances and a 12-month trend |
+| `GET /export` | All transactions as CSV |
 
 **For the mobile app:** send `"client": "mobile"` when signing up or in. The reply includes a `token`; store it in the device's secure storage and send `Authorization: Bearer <token>`. Send your own UUID as `id` when adding a transaction, so a retry on a poor connection cannot record it twice. `lib/budget.ts` has no server or browser dependencies and can be shared.
 
@@ -131,4 +148,4 @@ npm run build && npm run e2e          # every screen in a real browser
 
 The browser tests also check accessibility in both themes, narrow phones, lost connections and the turn of the year. Set `TEST_DATABASE_URL` or `E2E_DATABASE_URL` to use another server; the database name must end in `_test`.
 
-GitHub runs all of them on every push.
+GitHub runs all of them on every push, and runs the browser tests in Firefox and WebKit (the engine behind Safari) as a separate check that does not block a release.

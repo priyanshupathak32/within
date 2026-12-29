@@ -11,10 +11,10 @@ export const PATCH = route(async (c) => {
   const row = await withUser(c.user.id, async (db) =>
     (
       await db.query(
-        `update transactions set category_id = coalesce($2, category_id), amount = coalesce($3, amount),
+        `update transactions set category_id = case when $6 then $2::uuid else category_id end, amount = coalesce($3, amount),
                 spent_on = coalesce($4, spent_on), note = coalesce($5, note)
           where id = $1 returning ${transactionColumns}`,
-        [id, b.categoryId ?? null, b.amount ?? null, b.spentOn ?? null, b.note ?? null],
+        [id, b.categoryId ?? null, b.amount ?? null, b.spentOn ?? null, b.note ?? null, b.categoryId !== undefined],
       )
     ).rows[0],
   ).catch(onPgError("23503", new ApiError(400, "bad_category", "Choose one of your categories.")));

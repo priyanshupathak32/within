@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { PlanNav } from "@/components/plan";
 import { LoadError, useApp } from "@/components/shell";
 import { addMonths, parseMoney, plainMoney } from "@/lib/budget";
 import { api, monthName, useApi, useSubmit } from "@/lib/client";
@@ -13,12 +14,13 @@ export default function LimitsPage() {
   const [from, setFrom] = useState(current);
   const { data, error, reload } = useApi<{ categories: Category[] }>(`/categories?month=${current}`);
   if (error && !data) return <LoadError message={error} retry={reload} />;
-  if (!data) return <main className="page"><h1>Limits</h1><p className="mute">Loading…</p></main>;
+  if (!data) return <main className="page"><PlanNav /><h1>Limits</h1><p className="mute">Loading…</p></main>;
 
   const active = data.categories.filter((c) => !c.archived);
   const archived = data.categories.filter((c) => c.archived);
   return (
     <main className="page">
+      <PlanNav />
       <h1>Limits</h1>
       <p className="mute">{money(active.reduce((t, c) => t + c.limit, 0))} a month across {active.length} {active.length === 1 ? "category" : "categories"}.</p>
       <label style={{ display: "block", maxWidth: 300, margin: "24px 0 12px" }}>

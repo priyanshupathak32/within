@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { useApp } from "@/components/shell";
 import { CURRENCIES } from "@/lib/budget";
@@ -13,8 +14,8 @@ export default function SettingsPage() {
       <Profile />
       <section className="panel stack">
         <h2>Your data</h2>
-        <p>Download every expense as a CSV file, which opens in Excel or Google Sheets.</p>
-        <p><a className="btn plain" href="/api/v1/export" download>Download expenses</a></p>
+        <p>Bring in payments from your bank, or download everything you’ve recorded as a CSV file for Excel or Google Sheets.</p>
+        <p className="row"><Link className="btn plain" href="/app/import">Import a statement</Link><a className="btn plain" href="/api/v1/export" download>Download transactions</a></p>
       </section>
       <Password />
       <Leave />
@@ -91,7 +92,7 @@ function Leave() {
       {out.error && <p className="error" role="alert">{out.error}</p>}
       {open && (
         <form className="stack" method="post" onSubmit={remove}>
-          <p>This erases your account, limits and every expense. It can’t be undone, so download your expenses first if you want them.</p>
+          <p>This erases your account and everything in it. It can’t be undone, so download your transactions first if you want them.</p>
           <label><span>Password</span><input name="currentPassword" type="password" autoComplete="current-password" required maxLength={200} /></label>
           {del.error && <p className="error" role="alert">{del.error}</p>}
           <div className="row">

@@ -8,6 +8,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: "list",
   use: {
+    browserName: (process.env.BROWSER as "chromium" | "firefox" | "webkit") || "chromium",
     baseURL: "http://localhost:3200",
     timezoneId: "Asia/Kolkata",
     viewport: { width: 1200, height: 860 },

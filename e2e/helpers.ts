@@ -52,11 +52,11 @@ export async function mailLink(to: string, path: string) {
   return link!;
 }
 
-export async function addExpense(page: Page, category: string, amount: string, note = "") {
+export async function addExpense(page: Page, category: string, amount: string, note = "", button = "Add expense") {
   const form = page.locator(".add");
   await form.getByRole("radio", { name: category, exact: true }).check();
   await form.getByLabel("Amount").fill(amount);
   await form.getByLabel("Note (optional)").fill(note);
-  await form.getByRole("button", { name: "Add expense" }).click();
+  await form.getByRole("button", { name: button }).click();
 }
 export const heading = (page: Page, name: string | RegExp) => page.getByRole("heading", { name });

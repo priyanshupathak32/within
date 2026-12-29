@@ -26,8 +26,16 @@ export async function summary(db: Db, month: string, count: number): Promise<Sum
       order by c.created_at, c.id`,
     [months, count],
   );
+  const income = await db.query(
+    `select coalesce(sum(t.amount), 0)::bigint as total from unnest($1::text[]) with ordinality m(x, i)
+       left join transactions t on t.category_id is null
+        and t.spent_on >= (m.x || '-01')::date and t.spent_on < (m.x || '-01')::date + interval '1 month'
+      group by m.i order by m.i`,
+    [months],
+  );
   return {
     months,
+    income: income.rows.map((r) => r.total),
     categories: rows.map((r) => ({ ...r, limits: r.limits.map(Number), spent: r.spent.map(Number) })),
   };
 }
@@ -62,4 +70,4 @@ export async function setLimit(db: Db, userId: string, categoryId: string, limit
   );
 }
 
-export const transactionColumns = `id, category_id as "categoryId", amount, spent_on as "spentOn", note, created_at as "createdAt"`;
+export const transactionColumns = `id, category_id as "categoryId", amount, spent_on as "spentOn", note, created_at as "createdAt", repeat_id as "repeatId"`;

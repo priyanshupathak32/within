@@ -88,7 +88,7 @@ test("the month-end review and its suggestion", async ({ page }) => {
   await page.getByRole("button", { name: "Raise to ₹4,900 from January" }).click();
   await expect(heading(page, "Limits worth changing")).toHaveCount(0);
 
-  await page.getByRole("link", { name: "Limits" }).click();
+  await page.getByRole("link", { name: "Plan" }).click();
   await expect(page.getByText("Changes to ₹4,900 in January 2027.")).toBeVisible();
   await page.getByRole("button", { name: "Cancel the change to Eating out" }).click();
   await expect(page.getByText(/Changes to/)).toHaveCount(0);
@@ -125,12 +125,12 @@ test("settings: currency, export, password, delete account", async ({ page, brow
   const { ids, email } = await account(page);
   await spend(page, ids.Groceries!, 99.5, "2026-12-01", "tea");
   await page.goto("/app/settings");
-  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download expenses" }).click()]);
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download transactions" }).click()]);
   expect(readFileSync(await file.path(), "utf8")).toContain('2026-12-01,"Groceries",99.50,INR,"tea"');
   await page.getByLabel("Currency").selectOption("EUR");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved.")).toBeVisible();
-  await page.getByRole("link", { name: "This month" }).click();
+  await page.getByRole("link", { name: "Month", exact: true }).click();
   await expect(heading(page, "€12,900.50 left")).toBeVisible();
 
   const other = await (await browser.newContext()).newPage();
@@ -151,7 +151,7 @@ test("settings: currency, export, password, delete account", async ({ page, brow
   await expect(page.getByText("Password changed.")).toBeVisible();
 
   // The other device was signed out and is sent to sign in on its next action.
-  await other.getByRole("link", { name: "Limits" }).click();
+  await other.getByRole("link", { name: "Plan" }).click();
   await expect(other).toHaveURL(/\/login$/);
 
   await page.getByRole("button", { name: "Delete account" }).click();

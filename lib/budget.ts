@@ -11,7 +11,7 @@ export type SummaryCategory = {
   limits: number[];
   spent: number[];
 };
-export type Summary = { months: string[]; categories: SummaryCategory[] };
+export type Summary = { months: string[]; categories: SummaryCategory[]; income: number[] };
 
 export type Line = { id: string; name: string; limit: number; spent: number; left: number; state: "ok" | "near" | "over" };
 
@@ -78,6 +78,49 @@ export const daysIn = (m: string) => new Date(+m.slice(0, 4), +m.slice(5), 0).ge
 export function today() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+// Repeating payments --------------------------------------------------------
+
+export type Every = "week" | "month" | "year";
+export type Repeat = {
+  id: string; categoryId: string | null; amount: number; note: string; every: Every;
+  startsOn: string; times: number | null; done: number; nextOn: string | null;
+};
+export const everyName: Record<Every, string> = { week: "week", month: "month", year: "year" };
+
+/** Payment n (from 0). The 31st falls on the last day of shorter months, then returns to the 31st. */
+export function occurrence(start: string, every: Every, n: number) {
+  const day = +start.slice(8);
+  if (every === "week") {
+    const d = new Date(Date.UTC(+start.slice(0, 4), +start.slice(5, 7) - 1, day + 7 * n));
+    return d.toISOString().slice(0, 10);
+  }
+  const m = addMonths(start.slice(0, 7), every === "year" ? 12 * n : n);
+  return `${m}-${String(Math.min(day, daysIn(m))).padStart(2, "0")}`;
+}
+
+export type Due = { repeat: Repeat; on: string };
+
+/** Payments in month m that have not been recorded yet, soonest first. */
+export function dueIn(repeats: Repeat[], m: string): Due[] {
+  return repeats
+    .flatMap((repeat) => {
+      const out: Due[] = [];
+      for (let n = repeat.done; !repeat.times || n < repeat.times; n++) {
+        const on = occurrence(repeat.startsOn, repeat.every, n);
+        if (on.slice(0, 7) > m) break;
+        if (on.slice(0, 7) === m) out.push({ repeat, on });
+      }
+      return out;
+    })
+    .sort((a, b) => (a.on < b.on ? -1 : 1));
+}
+
+/** What to put aside each month, counting this one, to reach a goal in time. */
+export function monthlyToGoal(left: number, today: string, dueOn: string) {
+  const months = (+dueOn.slice(0, 4) - +today.slice(0, 4)) * 12 + +dueOn.slice(5, 7) - +today.slice(5, 7) + 1;
+  return Math.ceil(left / Math.max(1, months) / 100) * 100;
 }
 
 // Money ---------------------------------------------------------------------

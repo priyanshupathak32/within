@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, dayName, messageOf, useSubmit } from "@/lib/client";
 import { useApp } from "./shell";
-import { TransactionForm, type Transaction } from "./transaction-form";
+import { INCOME, TransactionForm, type Transaction } from "./transaction-form";
 
 type Category = { id: string; name: string; archived: boolean };
 type Props = { month: string; categories: Category[]; filter: string; setFilter: (id: string) => void; version: number; changed: (message: string, undo?: () => Promise<unknown>) => void };
@@ -43,7 +43,7 @@ export function TransactionList({ month, categories, filter, setFilter, version,
     setNext(d.next);
   });
 
-  const names = new Map(categories.map((c) => [c.id, c.name]));
+  const names = new Map<string | null, string>([[null, "Income"], ...categories.map((c) => [c.id, c.name] as const)]);
   const days = Map.groupBy(rows ?? [], (t) => t.spentOn);
   const remove = async (t: Transaction) => {
     await api(`/transactions/${t.id}`, "DELETE");
@@ -60,6 +60,7 @@ export function TransactionList({ month, categories, filter, setFilter, version,
         <select aria-label="Show category" value={filter} onChange={(e) => setFilter(e.target.value)}>
           <option value="">All categories</option>
           {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          <option value={INCOME}>Income</option>
         </select>
       </div>
       {failed && <p className="error" role="alert" style={{ marginTop: 16 }}>{failed}</p>}
@@ -78,7 +79,7 @@ export function TransactionList({ month, categories, filter, setFilter, version,
                     <strong>{names.get(t.categoryId)}</strong>
                     {t.note && <span className="note"> {t.note}</span>}
                   </span>
-                  <strong>{money(t.amount)}</strong>
+                  <strong className={t.categoryId ? undefined : "in"}>{t.categoryId ? "" : "+"}{money(t.amount)}</strong>
                 </button>
               </li>
             ))}

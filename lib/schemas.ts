@@ -26,11 +26,21 @@ const note = z.string().trim().max(200, "Use 200 characters or fewer for the not
 export const newTransaction = z.object({
   /** Set by the client so that a retry cannot record the same purchase twice. */
   id: z.uuid().optional(),
-  categoryId: z.uuid("Choose a category."),
+  /** Null for income. */
+  categoryId: z.uuid("Choose a category.").nullable(),
   amount,
   spentOn: date,
   note: note.default(""),
 });
 export const transactionPatch = z
-  .object({ categoryId: z.uuid("Choose a category."), amount, spentOn: date, note })
+  .object({ categoryId: z.uuid("Choose a category.").nullable(), amount, spentOn: date, note })
   .partial();
+
+export const transactionAmount = amount;
+export const accountName = z.string().trim().min(1, "Give it a name.").max(40, "Use 40 characters or fewer for the name.");
+export const balance = z.int("Enter a valid balance.").min(0, "Enter the balance without a minus sign.").max(MAX, "That balance is too large.");
+export const goal = z.object({
+  name: z.string().trim().min(1, "Give the goal a name.").max(40, "Use 40 characters or fewer for the name."),
+  target: amount,
+  dueOn: date.nullable().default(null),
+});

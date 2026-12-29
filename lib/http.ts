@@ -15,7 +15,7 @@ type Base = {
   params: Record<string, string>;
   query: URLSearchParams;
   ip: string;
-  body: <S extends z.ZodType>(schema: S) => Promise<z.output<S>>;
+  body: <S extends z.ZodType>(schema: S, maxBytes?: number) => Promise<z.output<S>>;
 };
 type Authed = Base & { user: User; token: string };
 type Result = Response | object | null;
@@ -82,11 +82,11 @@ function make(auth: boolean, fn: (c: Authed) => Promise<Result>) {
         query: new URL(req.url).searchParams,
         ip: clientIp(req),
         token: bearer ?? cookie ?? "",
-        async body(schema: z.ZodType) {
-          if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY)
+        async body(schema: z.ZodType, max = MAX_BODY) {
+          if (Number(req.headers.get("content-length") ?? 0) > max)
             throw new ApiError(413, "too_large", "That request is too large.");
           const text = await req.text();
-          if (text.length > MAX_BODY) throw new ApiError(413, "too_large", "That request is too large.");
+          if (text.length > max) throw new ApiError(413, "too_large", "That request is too large.");
           let json;
           try {
             json = JSON.parse(text || "{}");
@@ -106,8 +106,9 @@ function make(auth: boolean, fn: (c: Authed) => Promise<Result>) {
       const out = await fn(ctx);
       res = out instanceof Response ? out : out === null ? new Response(null, { status: 204 }) : Response.json(out);
     } catch (e) {
-      if (e instanceof ApiError) res = fail(e);
-      else if ((e as any)?.code === "22021") res = fail(new ApiError(400, "invalid", "That text contains characters that cannot be saved."));
+      if (req.signal.aborted) res = new Response(null, { status: 499 }); // They left the page; nobody is waiting.
+      else if (e instanceof ApiError) res = fail(e);
+      else if ((e as any)?.code === "22021" || (e as any)?.code === "22P05") res = fail(new ApiError(400, "invalid", "That text contains characters that cannot be saved."));
       else if (e instanceof z.ZodError) res = fail(new ApiError(400, "invalid", e.issues[0]?.message ?? "Check what you entered."));
       else {
         console.error(JSON.stringify({ level: "error", id, method: req.method, path: new URL(req.url).pathname, error: String((e as Error)?.stack ?? e) }));

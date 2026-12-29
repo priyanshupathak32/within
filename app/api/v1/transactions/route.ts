@@ -27,7 +27,8 @@ export const GET = route(async (c) => {
     add((n) => `spent_on >= $${n}::date`, `${m}-01`);
     add((n) => `spent_on < $${n}::date`, `${addMonths(m, 1)}-01`);
   }
-  if (q.get("category")) add((n) => `category_id = $${n}`, uuid.parse(q.get("category")));
+  if (q.get("category") === "income") where.push("category_id is null");
+  else if (q.get("category")) add((n) => `category_id = $${n}`, uuid.parse(q.get("category")));
   if (q.get("q")) add((n) => `note ilike $${n}`, `%${q.get("q")!.slice(0, 100).replace(/[\\%_]/g, "\\$&")}%`);
   if (q.get("cursor")) {
     const [d, at, id] = readCursor(q.get("cursor")!);

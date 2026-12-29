@@ -31,10 +31,11 @@ export async function api<T = any>(path: string, method = "GET", body?: unknown,
 export const messageOf = (e: unknown) => (e instanceof RequestError ? e.message : "Something went wrong. Try again.");
 
 /** Loads a path and keeps showing the last answer while it reloads. */
-export function useApi<T>(path: string) {
-  const [state, set] = useState<{ path: string; data?: T; error?: string }>({ path });
+export function useApi<T>(path: string | null) {
+  const [state, set] = useState<{ path: string | null; data?: T; error?: string }>({ path });
   const [tick, setTick] = useState(0);
   useEffect(() => {
+    if (path === null) return;
     const ctl = new AbortController();
     api<T>(path, "GET", undefined, ctl.signal)
       .then((data) => set({ path, data }))

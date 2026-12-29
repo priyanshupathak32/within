@@ -25,7 +25,7 @@ test("exactly on the limit is not over it", () => {
 
 test("archived categories count only in months they were used", () => {
   const s = {
-    months: ["2026-11", "2026-12"],
+    months: ["2026-11", "2026-12"], income: [0, 0],
     categories: [
       { id: "a", name: "A", archived: false, limits: [100, 100], spent: [50, 60] },
       { id: "b", name: "B", archived: true, limits: [40, 40], spent: [30, 0] },
@@ -44,7 +44,7 @@ test("suggested limits are round numbers at or above the spend", () => {
 test("advice waits for three finished months", () => {
   const months = ["2026-09", "2026-10", "2026-11", "2026-12"];
   const cat = (name: string, spent: number[]) => ({ id: name, name, archived: false, limits: Array(4).fill(100000), spent });
-  const s = { months, categories: [cat("Food", [120000, 130000, 90000, 999999]), cat("Fun", [20000, 10000, 30000, 0]), cat("Rent", [100000, 100000, 100000, 0])] };
+  const s = { months, income: [0, 0, 0, 0], categories: [cat("Food", [120000, 130000, 90000, 999999]), cat("Fun", [20000, 10000, 30000, 0]), cat("Rent", [100000, 100000, 100000, 0])] };
   const out = advice(s, "2026-12");
   expect(out.map((a) => [a.name, a.kind])).toEqual([["Food", "raise"], ["Fun", "lower"]]);
   expect(out[0]).toMatchObject({ over: 2, months: 3, average: 113333 });

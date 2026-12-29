@@ -8,7 +8,7 @@ export const GET = route(async (c) => {
   await rateLimit(`export:${c.user.id}`, 20, 3600);
   const { rows } = await withUser(c.user.id, (db) =>
     db.query(
-      `select t.spent_on, c.name, t.amount, t.note from transactions t join categories c on c.id = t.category_id
+      `select t.spent_on, coalesce(c.name, 'Income') as name, t.amount, t.note from transactions t left join categories c on c.id = t.category_id
         order by t.spent_on, t.created_at`,
     ),
   );

@@ -33,6 +33,8 @@ export const DELETE = route(async (c) => {
   return withUser(c.user.id, async (db) => {
     const { rowCount } = await db.query("select from categories where id = $1 for update", [id]);
     if (!rowCount) throw missing();
+    if ((await db.query("select from repeats where category_id = $1 and next_on is not null limit 1", [id])).rowCount)
+      throw new ApiError(409, "repeats", "A repeating payment uses this category. Stop it under Plan, Repeating first.");
     const used = (await db.query("select from transactions where category_id = $1 limit 1", [id])).rowCount;
     await db.query(used ? "update categories set archived_at = coalesce(archived_at, now()) where id = $1" : "delete from categories where id = $1", [id]);
     return { archived: !!used };

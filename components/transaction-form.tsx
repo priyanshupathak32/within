@@ -1,27 +1,47 @@
 "use client";
-import { useId, useRef, useState } from "react";
-import { parseMoney, plainMoney } from "@/lib/budget";
-import { api, newId, useSubmit } from "@/lib/client";
+import { useId, useMemo, useRef, useState } from "react";
+import { parseMoney, plainMoney, type Every } from "@/lib/budget";
+import { api, dayName, newId, useApi, useSubmit } from "@/lib/client";
+import { guesser, type Known } from "@/lib/guess";
 import { useApp } from "./shell";
 
-export type Transaction = { id: string; categoryId: string; amount: number; spentOn: string; note: string };
+export type Transaction = { id: string; categoryId: string | null; amount: number; spentOn: string; note: string };
 type Option = { id: string; name: string };
+export type Saved = { transaction?: Transaction; message?: string };
+/** Stands for "no category" in form controls. */
+export const INCOME = "income";
 
-export function TransactionForm({ options, editing, onSaved, children }: {
+/** One form for spending, income and anything that repeats. */
+export function TransactionForm({ options, editing, startRepeat = "", onSaved, children }: {
   options: Option[];
   editing?: Transaction;
-  onSaved: (t: Transaction) => void;
+  startRepeat?: Every | "";
+  onSaved: (s: Saved) => void;
   children?: React.ReactNode;
 }) {
-  const { today } = useApp();
+  const { today, money } = useApp();
   const { busy, error, setError, run } = useSubmit();
   const [amount, setAmount] = useState(editing ? plainMoney(editing.amount) : "");
-  const [category, setCategory] = useState(editing?.categoryId ?? "");
+  const [category, setCategory] = useState(editing ? editing.categoryId ?? INCOME : "");
+  const [picked, setPicked] = useState(!!editing); // A person's choice always beats a guess.
   const [note, setNote] = useState(editing?.note ?? "");
   const [date, setDate] = useState(editing?.spentOn ?? ""); // Empty means today, whenever it is saved.
+  const [repeat, setRepeat] = useState<Every | "">(startRepeat);
+  const [times, setTimes] = useState("");
+  const [learned, setLearned] = useState<Known[]>([]);
+  const history = useApi<{ notes: Known[] }>(editing ? null : "/suggestions");
+  const guess = useMemo(() => guesser([...(history.data?.notes ?? []), ...learned], options), [history.data, learned, options]);
   const id = useRef(newId()); // Kept across retries, so a lost reply cannot double an entry.
   const amountBox = useRef<HTMLInputElement>(null);
   const group = useId();
+  const income = category === INCOME;
+
+  const typeNote = (text: string) => {
+    setNote(text);
+    if (picked) return;
+    const found = guess(text);
+    if (found) setCategory(found);
+  };
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,45 +51,69 @@ export function TransactionForm({ options, editing, onSaved, children }: {
       amountBox.current?.focus();
       return setError("Enter an amount above zero, like 250 or 99.50.");
     }
-    const body = { categoryId: category, amount: minor, spentOn: date || today, note };
+    const count = times.trim() ? Number(times) : null;
+    if (repeat && count !== null && (!Number.isInteger(count) || count < 1 || count > 1000)) return setError("Enter how many payments as a whole number, like 12.");
+    const on = date || today;
+    const body = { categoryId: income ? null : category, amount: minor, note };
     run(async () => {
-      const { transaction } = editing
-        ? await api(`/transactions/${editing.id}`, "PATCH", body)
-        : await api("/transactions", "POST", { ...body, id: id.current });
-      if (!editing) {
-        id.current = newId();
-        setAmount("");
-        setNote("");
-        amountBox.current?.focus();
-      }
-      onSaved(transaction);
+      if (editing) return onSaved(await api(`/transactions/${editing.id}`, "PATCH", { ...body, spentOn: on }));
+      let saved: Saved;
+      if (repeat) {
+        const { recorded } = await api("/repeats", "POST", { ...body, id: id.current, every: repeat, startsOn: on, times: count, today });
+        saved = { message: `${money(minor)} repeats every ${repeat}${recorded ? "" : ` from ${dayName(on)}`}.${recorded ? ` ${recorded === 1 ? "The first is" : `${recorded} are`} recorded.` : ""}` };
+      } else saved = await api("/transactions", "POST", { ...body, spentOn: on, id: id.current });
+      if (note.trim() && !income) setLearned((l) => [...l, { note: note.trim().toLowerCase(), categoryId: category }]);
+      id.current = newId();
+      setAmount("");
+      setNote("");
+      setTimes("");
+      setRepeat(startRepeat);
+      setPicked(false);
+      amountBox.current?.focus();
+      onSaved(saved);
     });
   };
 
+  const verb = repeat ? "Add repeating" : income ? "Add income" : "Add expense";
   return (
     <form onSubmit={submit} noValidate>
       <fieldset>
         <legend className="label">Category</legend>
         <div className="chips">
-          {options.map((o) => (
-            <label key={o.id}>
-              <input type="radio" name={group} checked={category === o.id} onChange={() => setCategory(o.id)} />
+          {[...options, { id: INCOME, name: "Income" }].map((o) => (
+            <label key={o.id} className={o.id === INCOME ? "in" : undefined}>
+              <input type="radio" name={group} checked={category === o.id} onChange={() => { setCategory(o.id); setPicked(true); }} />
               <span>{o.name}</span>
             </label>
           ))}
         </div>
       </fieldset>
-      <div className="fields">
+      <div className={editing ? "fields" : "fields full"}>
         <label><span>Amount</span>
           <input ref={amountBox} className="money" inputMode="decimal" autoComplete="off" placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value)} />
         </label>
         <label className="wide" style={{ order: editing ? 1 : undefined }}><span>Note (optional)</span>
-          <input maxLength={200} autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} />
+          <input maxLength={200} autoComplete="off" value={note} onChange={(e) => typeNote(e.target.value)} />
         </label>
-        <label><span>Date</span>
+        <label><span>{repeat ? "First date" : "Date"}</span>
           <input type="date" min="2000-01-01" max="2100-12-31" value={date || today} onChange={(e) => setDate(e.target.value)} />
         </label>
-        {!editing && <button className="btn" disabled={busy}>{busy ? "Saving…" : "Add expense"}</button>}
+        {!editing && (
+          <label><span>Repeats</span>
+            <select value={repeat} onChange={(e) => setRepeat(e.target.value as Every | "")}>
+              {!startRepeat && <option value="">Never</option>}
+              <option value="week">Every week</option>
+              <option value="month">Every month</option>
+              <option value="year">Every year</option>
+            </select>
+          </label>
+        )}
+        {repeat && (
+          <label><span>Payments (optional)</span>
+            <input inputMode="numeric" autoComplete="off" placeholder="No end" value={times} onChange={(e) => setTimes(e.target.value)} />
+          </label>
+        )}
+        {!editing && <button className="btn" disabled={busy}>{busy ? "Saving…" : verb}</button>}
       </div>
       {error && <p className="error" role="alert" style={{ marginTop: 12 }}>{error}</p>}
       {editing && (

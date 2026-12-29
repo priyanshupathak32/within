@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { createContext, Suspense, useContext, useEffect, useMemo, useState } from "react";
 import type { User } from "@/lib/auth";
+import { planPages } from "./plan";
 import { addMonths, today } from "@/lib/budget";
 import { api, messageOf, monthName } from "@/lib/client";
 
@@ -10,7 +11,14 @@ type Ctx = { user: User; setUser: (u: User) => void; today: string; money: (mino
 const AppContext = createContext<Ctx | null>(null);
 export const useApp = () => useContext(AppContext)!;
 
-const tabs = [["/app", "This month"], ["/app/review", "Review"], ["/app/limits", "Limits"], ["/app/settings", "Settings"]] as const;
+const tabs = [
+  ["/app", "Month", "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"],
+  ["/app/review", "Review", "M5 20V11M12 20V5M19 20v-6"],
+  ["/app/limits", "Plan", "M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4"],
+  ["/app/worth", "Net worth", "M4 17l5-6 4 3 7-9M15 5h5v5"],
+  ["/app/settings", "Settings", "M12 9a3 3 0 100 6 3 3 0 000-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M5.6 18.4l2.2-2.2M16.2 7.8l2.2-2.2"],
+] as const;
+const planning = new Set<string>(planPages.map(([href]) => href));
 
 export function Shell({ initialUser, children }: { initialUser: User; children: React.ReactNode }) {
   const [user, setUser] = useState(initialUser);
@@ -29,6 +37,13 @@ export function Shell({ initialUser, children }: { initialUser: User; children: 
     };
   }, []);
 
+  // Bills that came due since the last visit are recorded on opening. The page
+  // shows at once and is redrawn only if something was added.
+  const [recorded, setRecorded] = useState(0);
+  useEffect(() => {
+    if (day) api("/repeats/run", "POST", { today: day }).then((r) => r.recorded && setRecorded((n) => n + 1), () => {});
+  }, [day]);
+
   const value = useMemo(() => {
     const f = new Intl.NumberFormat(user.currency === "INR" ? "en-IN" : "en", {
       style: "currency", currency: user.currency, currencyDisplay: "narrowSymbol", trailingZeroDisplay: "stripIfInteger",
@@ -41,15 +56,18 @@ export function Shell({ initialUser, children }: { initialUser: User; children: 
       <header className="top">
         <div className="wrap">
           <Link href="/app" className="brand">Within</Link>
-          <nav aria-label="Main">
-            {tabs.map(([href, name]) => (
-              <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>{name}</Link>
+          <nav className="tabs" aria-label="Main">
+            {tabs.map(([href, name, icon]) => (
+              <Link key={href} href={href} aria-current={path === href ? "page" : name === "Plan" && planning.has(path) ? "true" : undefined}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>
+                {name}
+              </Link>
             ))}
           </nav>
         </div>
       </header>
       {!user.emailVerified && <VerifyNotice email={user.email} />}
-      {day && <Suspense>{children}</Suspense>}
+      {day && <Suspense key={recorded}>{children}</Suspense>}
     </AppContext>
   );
 }

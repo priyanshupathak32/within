@@ -28,6 +28,7 @@ export default function ReviewPage() {
   const over = lines.filter((l) => l.left < 0);
   const open = month >= current; // Not finished yet, so nothing here is final.
   const toGo = daysIn(month) - +today.slice(8);
+  const income = data.income.at(-1)!;
   const empty = v.spent === 0;
 
   const title = empty
@@ -67,6 +68,9 @@ export default function ReviewPage() {
               {over.length
                 ? `${lines.length - over.length} of ${lines.length} categories ${open ? "are" : "stayed"} within their limit. ${over[0]!.name} ${open ? "is" : "went"} furthest over, by ${money(-over[0]!.left)}.`
                 : `Every category ${open ? "is" : "stayed"} within its limit.`}
+              {income > 0 && (income >= v.spent
+                ? ` You ${open ? "have kept" : "kept"} ${money(income - v.spent)} of the ${money(income)} that came in.`
+                : ` You ${open ? "have spent" : "spent"} ${money(v.spent - income)} more than the ${money(income)} that came in.`)}
               {month === current && toGo > 0 && ` The month has ${toGo} ${toGo === 1 ? "day" : "days"} to go, so this can still change.`}
             </p>
           )}
@@ -120,12 +124,21 @@ export default function ReviewPage() {
                 </tbody>
                 <tfoot>
                   <tr>
-                    <th scope="row">Total</th>
+                    <th scope="row">Total spent</th>
                     {data.months.map((m, i) => {
                       const t = monthView(data, i);
                       return <Cell key={m} used={used[i]!} over={t.left < 0} text={number(t.spent)} />;
                     })}
                   </tr>
+                  {data.income.some((n) => n > 0) && (
+                    <>
+                      <tr><th scope="row">Income</th>{data.income.map((n, i) => <Cell key={i} used={used[i]! || n > 0} over={false} text={number(n)} />)}</tr>
+                      <tr><th scope="row">Kept</th>{data.income.map((n, i) => {
+                        const kept = n - monthView(data, i).spent;
+                        return <Cell key={i} used={used[i]! || n > 0} over={false} text={(kept < 0 ? "−" : "") + number(Math.abs(kept))} />;
+                      })}</tr>
+                    </>
+                  )}
                 </tfoot>
               </table>
             </div>
