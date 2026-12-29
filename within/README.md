@@ -1,0 +1,84 @@
+# Within
+
+A web app for keeping spending inside monthly limits. Each person signs up, sets a limit per category, logs expenses, and reviews the month against those limits.
+
+Next.js, TypeScript and Postgres. No other services except an SMTP server for email.
+
+## Try it
+
+With Docker:
+
+```sh
+docker compose up --build
+```
+
+Open http://localhost:3000. Emails the app sends appear at http://localhost:8025.
+
+Without Docker, using your own Postgres 15+ and Node 22+:
+
+```sh
+npm install
+cp .env.example .env     # then set DATABASE_URL
+npm run migrate
+npm run dev
+```
+
+With `SMTP_URL` empty, confirmation and reset links print in the terminal.
+
+## Put it online
+
+You need a host that runs Node or Docker, a Postgres database, an SMTP account and a domain with HTTPS.
+
+1. Set the variables in `.env.example` on the host. `APP_URL` must be the exact public `https://` address: sign-in rejects requests from any other origin.
+2. Run `npm run migrate` (in the image: `node scripts/migrate.mjs`) before starting each new version. It is safe to run repeatedly.
+3. Start the app: `docker build` and run the image, or `npm run build && npm start`.
+4. Point the host's health check at `/api/health`.
+
+The database user that runs migrations must be allowed to create roles. If the app connects as a different user, grant it the restricted role (`grant within_app to <user>`) and read/write access to `users`, `sessions`, `email_tokens`, `rate_limits` and `schema_migrations`.
+
+Set `TRUSTED_PROXY_HOPS` to the number of proxies in front of the app. Too high a number lets a visitor fake their IP address and dodge the sign-in throttle.
+
+### Before opening it to the public
+
+- Turn on automatic database backups, and restore one to check it works.
+- Publish a privacy policy and terms. The app stores email addresses and spending records.
+- Send server logs somewhere you will see errors. Failures are logged as one JSON line with the `x-request-id` the user received.
+
+## How users are kept apart
+
+Every query on categories, limits and transactions goes through `withUser()` in `lib/db.ts`. It switches to the `within_app` database role, which has row-level security: Postgres returns only the signed-in user's rows, even if a query forgets to filter. That role cannot read the account tables at all. `tests/api.test.ts` checks both.
+
+New tables holding user data need a `user_id`, a policy and a grant, as in `migrations/001_init.sql`.
+
+## Rules worth knowing
+
+- Amounts are whole numbers of paise or cents.
+- A limit has a start month. Changing it never alters how earlier months are judged.
+- Removing a category that has expenses archives it, so past months stay complete.
+- Limit suggestions need three finished months of spending.
+
+## API
+
+All under `/api/v1`, JSON in and out. Errors look like `{ "error": { "code", "message" } }`.
+
+| Request | Purpose |
+| --- | --- |
+| `POST /auth/signup`, `login`, `logout`, `forgot`, `reset`, `verify` | Accounts |
+| `GET`, `PATCH`, `DELETE /me` | Profile, password, delete account |
+| `POST /me/verification` | Send the confirmation email again |
+| `GET /categories?month=2026-12`, `POST /categories` | List, add |
+| `PATCH`, `DELETE /categories/:id` | Rename, change limit (`limit` with `from`), archive |
+| `GET /transactions?month=&category=&q=&cursor=`, `POST /transactions` | List by page, add |
+| `PATCH`, `DELETE /transactions/:id` | Edit, delete |
+| `GET /summary?month=2026-12&months=6` | Spend and limit per category per month |
+| `GET /export` | All expenses as CSV |
+
+**For the mobile app:** send `"client": "mobile"` when signing up or in. The reply includes a `token`; store it in the device's secure storage and send `Authorization: Bearer <token>`. Send your own UUID as `id` when adding a transaction, so a retry on a poor connection cannot record it twice. `lib/budget.ts` has no server or browser dependencies and can be shared.
+
+## Tests
+
+```sh
+npm test
+```
+
+Needs Postgres. It recreates a database named `within_test` on localhost; set `TEST_DATABASE_URL` to use another server.

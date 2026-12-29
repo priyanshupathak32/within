@@ -1,0 +1,59 @@
+import type { Db } from "./db";
+import type { Summary } from "./budget";
+import { addMonths } from "./budget";
+
+/** The limit in force in month m; months before the first limit use that first one. */
+const limitAt = (m: string) => `coalesce(
+  (select l.amount from category_limits l where l.category_id = c.id and l.effective_from <= ${m} order by l.effective_from desc limit 1),
+  (select l.amount from category_limits l where l.category_id = c.id order by l.effective_from limit 1),
+  0)`;
+
+export async function summary(db: Db, month: string, count: number): Promise<Summary> {
+  const months = Array.from({ length: count }, (_, i) => addMonths(month, i - count + 1));
+  const { rows } = await db.query(
+    `with m as (select (x || '-01')::date as d, i from unnest($1::text[]) with ordinality as t(x, i)),
+          s as (select category_id, date_trunc('month', spent_on)::date as d, sum(amount)::bigint as total
+                  from transactions
+                 where spent_on >= (($1::text[])[1] || '-01')::date
+                   and spent_on < (($1::text[])[$2::int] || '-01')::date + interval '1 month'
+                 group by 1, 2)
+     select c.id, c.name, c.archived_at is not null as archived,
+            array_agg(${limitAt("m.d")} order by m.i)::text[] as limits,
+            array_agg(coalesce(s.total, 0) order by m.i)::text[] as spent
+       from categories c cross join m
+       left join s on s.category_id = c.id and s.d = m.d
+      group by c.id
+      order by c.created_at, c.id`,
+    [months, count],
+  );
+  return {
+    months,
+    categories: rows.map((r) => ({ ...r, limits: r.limits.map(Number), spent: r.spent.map(Number) })),
+  };
+}
+
+export async function listCategories(db: Db, month: string) {
+  const { rows } = await db.query(
+    `select c.id, c.name, c.archived_at is not null as archived,
+            ${limitAt("($1 || '-01')::date")} as "limit",
+            (select json_build_object('month', to_char(l.effective_from, 'YYYY-MM'), 'limit', l.amount)
+               from category_limits l
+              where l.category_id = c.id and l.effective_from > ($1 || '-01')::date
+                and exists (select from category_limits e where e.category_id = c.id and e.effective_from <= ($1 || '-01')::date)
+              order by l.effective_from limit 1) as next
+       from categories c order by c.created_at, c.id`,
+    [month],
+  );
+  return rows;
+}
+
+/** Applies from this month onward; earlier months keep the limit they had. */
+export async function setLimit(db: Db, userId: string, categoryId: string, limit: number, from: string) {
+  await db.query("delete from category_limits where category_id = $1 and effective_from >= ($2 || '-01')::date", [categoryId, from]);
+  await db.query(
+    "insert into category_limits (user_id, category_id, effective_from, amount) values ($1, $2, ($3 || '-01')::date, $4)",
+    [userId, categoryId, from, limit],
+  );
+}
+
+export const transactionColumns = `id, category_id as "categoryId", amount, spent_on as "spentOn", note, created_at as "createdAt"`;

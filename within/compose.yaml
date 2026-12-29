@@ -1,0 +1,29 @@
+# The whole app on one computer, for trying it out:
+#   docker compose up --build
+# App: http://localhost:3000   Emails it sends: http://localhost:8025
+services:
+  db:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: within, POSTGRES_PASSWORD: within, POSTGRES_DB: within }
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "within"], interval: 2s, retries: 30 }
+  mail:
+    image: axllent/mailpit
+    ports: ["127.0.0.1:8025:8025"]
+  migrate:
+    build: .
+    command: node scripts/migrate.mjs
+    environment: { DATABASE_URL: "postgres://within:within@db:5432/within" }
+    depends_on: { db: { condition: service_healthy } }
+  app:
+    build: .
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      DATABASE_URL: postgres://within:within@db:5432/within
+      APP_URL: http://localhost:3000
+      SMTP_URL: smtp://mail:1025
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+volumes:
+  db:
