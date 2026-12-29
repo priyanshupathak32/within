@@ -82,9 +82,15 @@ export function today() {
 
 // Money ---------------------------------------------------------------------
 
-/** "1,250.5" → 125050. Null when it is not an amount. */
+/**
+ * "1,250.5" → 125050. Null when it is not an amount. Many keyboards type a
+ * comma for the decimal point, so "12,50" is 12.50: digit grouping never
+ * leaves just one or two digits after the last comma.
+ */
 export function parseMoney(text: string): number | null {
-  const t = text.replace(/[,\s]/g, "");
+  let t = text.replace(/[\s₹$€£]/g, "");
+  if (/^(\d+|\d{1,3}(\.\d{3})+),\d{1,2}$/.test(t)) t = t.replace(/\./g, "").replace(",", ".");
+  t = t.replace(/,/g, "");
   if (!/^\d{1,12}(\.\d{0,2})?$|^\.\d{1,2}$/.test(t)) return null;
   const [whole, frac = ""] = t.split(".");
   return Number(whole || 0) * 100 + Number(frac.padEnd(2, "0"));

@@ -107,6 +107,7 @@ function make(auth: boolean, fn: (c: Authed) => Promise<Result>) {
       res = out instanceof Response ? out : out === null ? new Response(null, { status: 204 }) : Response.json(out);
     } catch (e) {
       if (e instanceof ApiError) res = fail(e);
+      else if ((e as any)?.code === "22021") res = fail(new ApiError(400, "invalid", "That text contains characters that cannot be saved."));
       else if (e instanceof z.ZodError) res = fail(new ApiError(400, "invalid", e.issues[0]?.message ?? "Check what you entered."));
       else {
         console.error(JSON.stringify({ level: "error", id, method: req.method, path: new URL(req.url).pathname, error: String((e as Error)?.stack ?? e) }));
@@ -121,6 +122,13 @@ function make(auth: boolean, fn: (c: Authed) => Promise<Result>) {
 
 export const publicRoute = (fn: (c: Base) => Promise<Result>) => make(false, fn as any);
 export const route = (fn: (c: Authed) => Promise<Result>) => make(true, fn);
+
+/** The id in the address. Anything that is not an id cannot exist. */
+export function pathId(c: Base) {
+  const id = z.uuid().safeParse(c.params.id);
+  if (!id.success) throw new ApiError(404, "not_found", "Not found.");
+  return id.data;
+}
 
 /** Turns a Postgres constraint failure into a message for the user. */
 export const onPgError = (code: string, err: ApiError) => (e: any) => {

@@ -20,6 +20,7 @@ body {
   font-variant-numeric: tabular-nums; overflow-x: clip;
 }
 h1, h2, h3, p, ul, ol, fieldset, dl, dd { margin: 0; padding: 0; border: 0; list-style: none; }
+h1, h2, p, strong, .chips span, .left, .toast { overflow-wrap: anywhere; }
 h1 { font-size: clamp(32px, 5vw, 52px); line-height: 1.05; letter-spacing: -0.02em; text-wrap: balance; }
 h2 { font-size: 22px; line-height: 1.2; letter-spacing: -0.01em; }
 a { color: inherit; text-underline-offset: 3px; }
@@ -105,7 +106,7 @@ label > span, .label { display: block; margin-bottom: 5px; font-size: 14px; font
 .chips input:focus-visible + span { outline: 3px solid var(--bar); outline-offset: 2px; }
 .cols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px clamp(28px, 5vw, 72px); padding-block: 32px 72px; }
 .day { margin-top: 20px; padding-bottom: 4px; font-size: 14px; font-weight: 650; color: var(--mute); border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; }
-.tx button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; width: 100%; padding: 10px 6px; margin-inline: -6px; width: calc(100% + 12px); min-height: 48px; align-items: center; font: inherit; color: inherit; text-align: left; background: none; border: 0; border-radius: 6px; cursor: pointer; }
+.tx button { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 10px 6px; margin-inline: -6px; width: calc(100% + 12px); min-height: 48px; align-items: center; font: inherit; color: inherit; text-align: left; background: none; border: 0; border-radius: 6px; cursor: pointer; }
 .tx button:hover { background: var(--soft); }
 .tx strong { font-weight: 650; }
 .tx .note { font-size: 14px; color: var(--mute); overflow-wrap: anywhere; }
@@ -169,6 +170,9 @@ tfoot td, tfoot th { font-weight: 750; }
   .advice li { grid-template-columns: minmax(0, 1fr); }
   .advice .btn { justify-self: start; }
   .auth main { padding: 24px 20px; }
+}
+@media (max-width: 359px) {
+  .top nav a { padding: 0 6px; font-size: 15px; white-space: nowrap; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .meter i, .big i { transition: width 0.35s ease-out; }

@@ -7,6 +7,11 @@ import { api, monthName, useApi, useSubmit } from "@/lib/client";
 
 type Category = { id: string; limit: number; next: { month: string; limit: number } | null };
 
+/** On a phone the table is wider than the screen: start at the newest month. */
+const toLatest = (el: HTMLElement | null) => {
+  if (el) el.scrollLeft = el.scrollWidth;
+};
+
 export default function ReviewPage() {
   const { money, today } = useApp();
   const { month, current } = useMonth();
@@ -21,14 +26,15 @@ export default function ReviewPage() {
   const name = monthName(month, "long", false);
   const lines = [...v.lines].sort((a, b) => a.left - b.left);
   const over = lines.filter((l) => l.left < 0);
+  const open = month >= current; // Not finished yet, so nothing here is final.
   const toGo = daysIn(month) - +today.slice(8);
   const empty = v.spent === 0;
 
   const title = empty
     ? `Nothing logged in ${name}`
     : v.left < 0
-      ? `You ${month === current ? "are" : "went"} ${money(-v.left)} over in ${name}`
-      : month === current
+      ? `You ${open ? "are" : "went"} ${money(-v.left)} over in ${name}`
+      : open
         ? `You have ${money(v.left)} left in ${name}`
         : `You finished ${name} with ${money(v.left)} to spare`;
 
@@ -59,8 +65,8 @@ export default function ReviewPage() {
           ) : (
             <p className="lede">
               {over.length
-                ? `${lines.length - over.length} of ${lines.length} categories ${month === current ? "are" : "stayed"} within their limit. ${over[0]!.name} ${month === current ? "is" : "went"} furthest over, by ${money(-over[0]!.left)}.`
-                : `Every category ${month === current ? "is" : "stayed"} within its limit.`}
+                ? `${lines.length - over.length} of ${lines.length} categories ${open ? "are" : "stayed"} within their limit. ${over[0]!.name} ${open ? "is" : "went"} furthest over, by ${money(-over[0]!.left)}.`
+                : `Every category ${open ? "is" : "stayed"} within its limit.`}
               {month === current && toGo > 0 && ` The month has ${toGo} ${toGo === 1 ? "day" : "days"} to go, so this can still change.`}
             </p>
           )}
@@ -99,7 +105,7 @@ export default function ReviewPage() {
           <section className="block">
             <h2>Six months side by side</h2>
             <p className="mute small" style={{ marginTop: 4 }}>What you spent each month. Red cells went over the limit set for that month.</p>
-            <div className="scroll" tabIndex={0} role="region" aria-label="Spending by month">
+            <div className="scroll" ref={toLatest} tabIndex={0} role="region" aria-label="Spending by month">
               <table>
                 <thead>
                   <tr><th scope="col">Category</th>{data.months.map((m) => <th key={m} scope="col">{monthName(m, "short", false)}</th>)}</tr>

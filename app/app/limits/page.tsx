@@ -68,7 +68,13 @@ function Row({ c, from, reload }: { c: Category; from: string; reload: () => voi
         <button className="btn" disabled={!dirty || busy}>Save</button>
         <button type="button" className="btn plain" disabled={busy} aria-label={`Remove ${c.name}`}
           onClick={() => run(async () => { await api(`/categories/${c.id}`, "DELETE"); reload(); })}>Remove</button>
-        {c.next && <p className="wide small mute">Changes to {money(c.next.limit)} in {monthName(c.next.month)}.</p>}
+        {c.next && (
+          <p className="wide small mute">
+            Changes to {money(c.next.limit)} in {monthName(c.next.month)}.{" "}
+            <button type="button" className="link" disabled={busy} aria-label={`Cancel the change to ${c.name}`}
+              onClick={() => run(async () => { await api(`/categories/${c.id}`, "PATCH", { limit: c.limit, from: c.next!.month }); reload(); })}>Cancel change</button>
+          </p>
+        )}
         {error && <p className="wide error" role="alert">{error}</p>}
       </form>
     </li>

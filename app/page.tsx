@@ -31,7 +31,7 @@ export default async function Home() {
             </div>
             <div className="sheet">
               <Meters lines={example} money={rupees} />
-              <p className="small mute" style={{ margin: "14px 0 0" }}>Example month. The black line is the limit.</p>
+              <p className="small mute" style={{ margin: "14px 0 0" }}>Example month. The upright line is the limit.</p>
             </div>
           </div>
         </div>

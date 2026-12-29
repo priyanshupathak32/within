@@ -21,8 +21,12 @@ export function Shell({ initialUser, children }: { initialUser: User; children: 
   useEffect(() => {
     const sync = () => setDay(today());
     sync();
+    const timer = setInterval(sync, 30_000); // Midnight can pass while the page is in view.
     document.addEventListener("visibilitychange", sync);
-    return () => document.removeEventListener("visibilitychange", sync);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", sync);
+    };
   }, []);
 
   const value = useMemo(() => {
@@ -57,12 +61,12 @@ function VerifyNotice({ email }: { email: string }) {
     api("/me/verification", "POST").then(() => setStatus("Sent. Check your inbox."), (e) => setStatus(messageOf(e)));
   };
   return (
-    <div className="notice">
+    <aside className="notice" aria-label="Email not confirmed">
       <div className="wrap row small">
         <span>Confirm {email} so you can recover your account.</span>
         <span role="status">{status || <button className="link" onClick={send}>Send the link again</button>}</span>
       </div>
-    </div>
+    </aside>
   );
 }
 

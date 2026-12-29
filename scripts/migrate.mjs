@@ -5,6 +5,14 @@ import pg from "pg";
 // Preview deployments build unmerged code: they must not change the live database.
 if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production") process.exit(0);
 
+// Stop a deploy that could not run, and say why, rather than publish a broken site.
+if (process.env.VERCEL_ENV) {
+  const missing = ["DATABASE_URL", "SMTP_URL", "MAIL_FROM"].filter((k) => !process.env[k]?.trim());
+  if (missing.length) throw new Error(`Add these environment variables for Production, then redeploy: ${missing.join(", ")}`);
+  if (process.env.APP_URL && !/^https:\/\/[^/]+\/?$/.test(process.env.APP_URL))
+    throw new Error("APP_URL must be the full address, like https://example.com");
+}
+
 const url = process.env.MIGRATE_DATABASE_URL || process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is not set");
 

@@ -1,10 +1,45 @@
 # Within
 
-A web app for keeping spending inside monthly limits. Each person signs up, sets a limit per category, logs expenses, and reviews the month against those limits.
+[![CI](https://github.com/priyanshupathak32/within/actions/workflows/ci.yml/badge.svg)](https://github.com/priyanshupathak32/within/actions/workflows/ci.yml)
 
-Next.js, TypeScript and Postgres. No other services except an SMTP server for email.
+**Live app: [within-nu.vercel.app](https://within-nu.vercel.app)**
 
-## Try it
+Set a monthly limit for each kind of spending, log what you spend, and see at month end which limits held and which didn’t.
+
+![This month: what is left, a form to add an expense, and each category against its limit](docs/month.png)
+
+## What it does
+
+- **Log an expense in seconds.** Pick a category, type the amount, done. You see straight away what is left of that limit.
+- **Know your pace.** The month bar compares spending with the date and says how much a day you can still spend.
+- **Review the month.** See where you went over and by how much, next to the five months before it.
+- **Set limits that fit.** When a limit keeps failing, Within suggests a realistic one. Past months keep the limits they had.
+- **Keep your data yours.** Search, edit, undo, export to CSV, or delete the whole account.
+
+It works on phones and in light and dark mode, and supports 11 currencies.
+
+![Month-end review: categories against their limits, a suggested change, and six months side by side](docs/review.png)
+
+<p>
+  <img src="docs/phone-month.png" width="280" alt="This month on a phone, in dark mode">
+  <img src="docs/phone-review.png" width="280" alt="The review on a phone, in dark mode">
+</p>
+
+The people and amounts in these pictures are made up.
+
+## Built with
+
+Next.js, React and TypeScript, with Postgres for storage and any SMTP service for email. The live app runs on Vercel, Neon and Brevo.
+
+| Folder | What is in it |
+| --- | --- |
+| `app` | Pages, and the API under `app/api/v1` |
+| `components` | Screens and forms used by the pages |
+| `lib` | Budget rules, sign-in, database access |
+| `migrations` | Database changes, applied in order |
+| `tests`, `e2e` | API and browser tests |
+
+## Run it yourself
 
 With Docker:
 
@@ -40,12 +75,12 @@ Set `TRUSTED_PROXY_HOPS` to the number of proxies in front of the app. Too high 
 
 ### Free setup: Vercel, Neon and Brevo
 
-1. On Vercel, import this repository, and add a Neon Postgres database to the project from the Storage tab, in Singapore. That sets `DATABASE_URL` and `DATABASE_URL_UNPOOLED`.
+1. On Vercel, import this repository, and add a Neon Postgres database to the project from the Storage tab, in Singapore. Check that this added `DATABASE_URL`; if not, add it yourself with the pooled address Neon shows.
 2. On Brevo, verify a sender address and create an SMTP key.
 3. In the Vercel project's environment variables, for Production, set `SMTP_URL` to `smtp://LOGIN:KEY@smtp-relay.brevo.com:587` (write any `@` in the login as `%40`) and `MAIL_FROM` to the verified sender.
 4. Redeploy. Each production build runs the migrations first.
 
-`APP_URL` is only needed if Vercel's production address is not the one people use. Leave `TRUSTED_PROXY_HOPS` at 1. Vercel's free plan is for personal, non-commercial use.
+Also set `APP_URL` to the address people use, starting with `https://`. A build stops with the names of any missing settings, and `/api/health` says whether the configuration or the database is at fault. Leave `TRUSTED_PROXY_HOPS` at 1. Vercel's free plan is for personal, non-commercial use.
 
 ### Before opening it to the public
 
@@ -86,8 +121,14 @@ All under `/api/v1`, JSON in and out. Errors look like `{ "error": { "code", "me
 
 ## Tests
 
+Both need Postgres on localhost with a user `within`, password `within`, that may create databases. Each uses its own database, recreated every run.
+
 ```sh
-npm test
+npm test                              # rules, API, and isolation between users
+npx playwright install chromium       # once
+npm run build && npm run e2e          # every screen in a real browser
 ```
 
-Needs Postgres. It recreates a database named `within_test` on localhost; set `TEST_DATABASE_URL` to use another server.
+The browser tests also check accessibility in both themes, narrow phones, lost connections and the turn of the year. Set `TEST_DATABASE_URL` or `E2E_DATABASE_URL` to use another server; the database name must end in `_test`.
+
+GitHub runs all of them on every push.

@@ -50,8 +50,14 @@ export async function listCategories(db: Db, month: string) {
 /** Applies from this month onward; earlier months keep the limit they had. */
 export async function setLimit(db: Db, userId: string, categoryId: string, limit: number, from: string) {
   await db.query("delete from category_limits where category_id = $1 and effective_from >= ($2 || '-01')::date", [categoryId, from]);
+  // Nothing to record when this is already the limit, as when a planned change is cancelled.
   await db.query(
-    "insert into category_limits (user_id, category_id, effective_from, amount) values ($1, $2, ($3 || '-01')::date, $4)",
+    `insert into category_limits (user_id, category_id, effective_from, amount)
+     select $1::uuid, $2::uuid, ($3 || '-01')::date, $4::bigint
+      where $4::bigint is distinct from (
+        select amount from category_limits where category_id = $2::uuid and effective_from < ($3 || '-01')::date
+         order by effective_from desc limit 1)
+     on conflict (category_id, effective_from) do update set amount = excluded.amount`,
     [userId, categoryId, from, limit],
   );
 }

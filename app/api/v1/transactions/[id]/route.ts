@@ -1,12 +1,12 @@
 import { withUser } from "@/lib/db";
-import { ApiError, onPgError, route } from "@/lib/http";
-import { transactionPatch, uuid } from "@/lib/schemas";
+import { ApiError, onPgError, pathId, route } from "@/lib/http";
+import { transactionPatch } from "@/lib/schemas";
 import { transactionColumns } from "@/lib/store";
 
 const missing = () => new ApiError(404, "not_found", "That transaction no longer exists.");
 
 export const PATCH = route(async (c) => {
-  const id = uuid.parse(c.params.id);
+  const id = pathId(c);
   const b = await c.body(transactionPatch);
   const row = await withUser(c.user.id, async (db) =>
     (
@@ -23,7 +23,7 @@ export const PATCH = route(async (c) => {
 });
 
 export const DELETE = route(async (c) => {
-  const id = uuid.parse(c.params.id);
+  const id = pathId(c);
   const { rowCount } = await withUser(c.user.id, (db) => db.query("delete from transactions where id = $1", [id]));
   if (!rowCount) throw missing();
   return null;

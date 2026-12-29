@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { withUser } from "@/lib/db";
-import { ApiError, onPgError, route } from "@/lib/http";
-import { categoryName, limitAmount, month, uuid } from "@/lib/schemas";
+import { ApiError, onPgError, pathId, route } from "@/lib/http";
+import { categoryName, limitAmount, month } from "@/lib/schemas";
 import { setLimit } from "@/lib/store";
 
 const missing = () => new ApiError(404, "not_found", "That category no longer exists.");
 
 export const PATCH = route(async (c) => {
-  const id = uuid.parse(c.params.id);
+  const id = pathId(c);
   const b = await c.body(
     z
       .object({ name: categoryName, limit: limitAmount, from: month, archived: z.boolean() })
@@ -29,7 +29,7 @@ export const PATCH = route(async (c) => {
 
 /** Removes an unused category. One with transactions is archived, so past months stay whole. */
 export const DELETE = route(async (c) => {
-  const id = uuid.parse(c.params.id);
+  const id = pathId(c);
   return withUser(c.user.id, async (db) => {
     const { rowCount } = await db.query("select from categories where id = $1 for update", [id]);
     if (!rowCount) throw missing();

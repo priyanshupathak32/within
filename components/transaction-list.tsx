@@ -72,8 +72,9 @@ export function TransactionList({ month, categories, filter, setFilter, version,
           <ul className="tx">
             {list.map((t) => (
               <li key={t.id}>
-                <button onClick={() => setEditing(t)} aria-label={`Edit ${names.get(t.categoryId)}, ${money(t.amount)}${t.note ? `, ${t.note}` : ""}`}>
+                <button onClick={() => setEditing(t)}>
                   <span>
+                    <span className="vh">Edit </span>
                     <strong>{names.get(t.categoryId)}</strong>
                     {t.note && <span className="note"> {t.note}</span>}
                   </span>
