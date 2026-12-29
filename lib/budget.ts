@@ -9,13 +9,16 @@ export type SummaryCategory = {
   archived: boolean;
   /** Same order as Summary.months. */
   limits: number[];
+  /** Unspent from the month before, added to that month's limit. */
+  carried: number[];
   spent: number[];
 };
-export type Summary = { months: string[]; categories: SummaryCategory[]; income: number[]; paid: Paid[] };
-/** What each person paid in the last of the months, in a shared budget. */
+export type Summary = { months: string[]; categories: SummaryCategory[]; income: number[]; paid: Paid[][]; settled: Settlement[] };
+export type Settlement = { id: string; month: string; from: string | null; to: string | null; amount: number };
+/** What each person paid in a month. Filled in only for a shared budget. */
 export type Paid = { id: string | null; spent: number };
 
-export type Line = { id: string; name: string; limit: number; spent: number; left: number; state: "ok" | "near" | "over" };
+export type Line = { id: string; name: string; limit: number; carried: number; spent: number; left: number; state: "ok" | "near" | "over" };
 
 export const stateOf = (spent: number, limit: number): Line["state"] =>
   spent > limit ? "over" : limit > 0 && spent >= limit * 0.85 ? "near" : "ok";
@@ -25,12 +28,13 @@ export function monthView(s: Summary, i = s.months.length - 1) {
   const lines: Line[] = s.categories
     .filter((c) => !c.archived || c.spent[i]! > 0)
     .map((c) => {
-      const limit = c.limits[i]!, spent = c.spent[i]!;
-      return { id: c.id, name: c.name, limit, spent, left: limit - spent, state: stateOf(spent, limit) };
+      const carried = c.carried[i]!, limit = c.limits[i]! + carried, spent = c.spent[i]!;
+      return { id: c.id, name: c.name, limit, carried, spent, left: limit - spent, state: stateOf(spent, limit) };
     });
   const limit = lines.reduce((t, l) => t + l.limit, 0);
   const spent = lines.reduce((t, l) => t + l.spent, 0);
-  return { lines, limit, spent, left: limit - spent };
+  const carried = lines.reduce((t, l) => t + l.carried, 0);
+  return { lines, limit, carried, spent, left: limit - spent };
 }
 
 /** Rounds up to a number a person would pick: 6,430.00 becomes 6,500.00. */
@@ -58,13 +62,32 @@ export function advice(s: Summary, currentMonth: string): Advice[] {
     .flatMap((c): Advice[] => {
       const limit = c.limits[last]!;
       const average = Math.round(used.reduce((t, i) => t + c.spent[i]!, 0) / used.length);
-      const over = used.filter((i) => c.spent[i]! > c.limits[i]!).length;
+      const over = used.filter((i) => c.spent[i]! > c.limits[i]! + c.carried[i]!).length;
       const peak = Math.max(...used.map((i) => c.spent[i]!));
       const base = { id: c.id, name: c.name, over, months: used.length, average, limit };
       if (over * 2 >= used.length && average > limit) return [{ ...base, kind: "raise", suggested: niceLimit(average) }];
       if (over === 0 && peak > 0 && niceLimit(peak) <= limit * 0.7) return [{ ...base, kind: "lower", suggested: niceLimit(peak) }];
       return [];
     });
+}
+
+export type LimitRow = { from: string; amount: number; carry: boolean };
+
+/**
+ * What each of `months` starts with on top of its limit. Unspent money moves
+ * on while carrying is on; overspending uses it up but never goes below zero,
+ * so one bad month does not shrink the next. `rows` is in date order.
+ */
+export function carriedInto(rows: LimitRow[], spentIn: (month: string) => number, months: string[]): number[] {
+  const first = rows.find((r) => r.carry)?.from;
+  const into = new Map<string, number>();
+  let pot = 0;
+  for (let m = first; m && m <= months.at(-1)!; m = addMonths(m, 1)) {
+    into.set(m, pot);
+    const now = rows.findLast((r) => r.from <= m!)!;
+    pot = now.carry ? Math.max(0, pot + now.amount - spentIn(m)) : 0;
+  }
+  return months.map((m) => into.get(m) ?? 0);
 }
 
 // Months are "YYYY-MM" strings ---------------------------------------------
@@ -145,6 +168,26 @@ export function evenOut(paid: Paid[], members: string[]): Transfer[] {
     most.by -= amount;
     least.by += amount;
   }
+}
+
+type InBudget = { id: string; role: string | null; joined?: string | null };
+
+/**
+ * What is still owed for month i, after anything already paid back. It is
+ * shared by the people who were in the budget that month: someone who joined
+ * later owes nothing for it, unless they paid for something in it.
+ */
+export function owed(s: Summary, i: number, people: InBudget[]): Transfer[] {
+  const month = s.months[i]!, paid = s.paid[i] ?? [];
+  const settled = s.settled.filter((x) => x.month === month);
+  const took = (id: string) => paid.some((p) => p.id === id) || settled.some((x) => x.from === id || x.to === id);
+  const sharing = people.filter((p) => p.role && ((p.joined ?? "") <= month || took(p.id))).map((p) => p.id);
+  if (sharing.length < 2) return [];
+  const now = sharing.map((id) => ({
+    id,
+    spent: settled.reduce((t, x) => t + (x.from === id ? x.amount : 0) - (x.to === id ? x.amount : 0), paid.find((p) => p.id === id)?.spent ?? 0),
+  }));
+  return evenOut(now, sharing);
 }
 
 // Money ---------------------------------------------------------------------

@@ -143,7 +143,10 @@ dialog .fields .wide { grid-column: 1 / -1; }
 .track i { display: block; height: 100%; background: var(--bar); border-radius: 3px; }
 .tick { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
 .tick input { flex: none; width: 22px; height: 22px; accent-color: var(--bar); }
-.tick span { margin: 0; font-size: 16px; font-weight: 400; }
+.tick > span { margin: 0; font-size: 16px; font-weight: 400; }
+.limit .tick { min-height: 36px; gap: 10px; }
+.limit .tick input { width: 20px; height: 20px; }
+.limit .tick span { font-size: 14px; color: var(--mute); }
 .paid { margin-top: 14px; }
 .paid li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 8px 0; }
 .paid span { overflow-wrap: anywhere; }

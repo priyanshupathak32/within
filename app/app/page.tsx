@@ -67,7 +67,7 @@ export default function MonthPage() {
           <MonthNav />
           <h1>{v.left < 0 ? `${money(-v.left)} over your limits` : `${money(v.left)} left`}</h1>
           <p className="mute" style={{ marginTop: 8 }}>
-            {money(v.spent)} spent of {money(v.limit)}
+            {money(v.spent)} spent of {money(v.limit)}{v.carried > 0 && `, which includes ${money(v.carried)} carried over`}
             {month === current && (toGo ? `, with ${toGo} ${toGo === 1 ? "day" : "days"} to go` : ", on the last day")}
           </p>
           <div className="big" aria-hidden="true">

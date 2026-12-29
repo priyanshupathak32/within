@@ -85,7 +85,7 @@ export default function ReviewPage() {
             <Meters lines={lines} money={money} />
           </section>
         )}
-        {!empty && !budget.personal && <WhoPaid paid={data.paid} />}
+        {!budget.personal && <WhoPaid data={data} reload={reload} />}
         {tips.length > 0 && (
           <section className="block">
             <h2>Limits worth changing</h2>
@@ -120,7 +120,7 @@ export default function ReviewPage() {
                   {shown.map((c) => (
                     <tr key={c.id}>
                       <th scope="row">{c.name}</th>
-                      {c.spent.map((s, i) => <Cell key={i} used={used[i]!} over={s > c.limits[i]!} text={number(s)} />)}
+                      {c.spent.map((s, i) => <Cell key={i} used={used[i]!} over={s > c.limits[i]! + c.carried[i]!} text={number(s)} />)}
                     </tr>
                   ))}
                 </tbody>

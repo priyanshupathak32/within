@@ -10,9 +10,9 @@ export const PATCH = route(async (c) => {
   const id = pathId(c);
   const b = await c.body(
     z
-      .object({ name: categoryName, limit: limitAmount, from: month, archived: z.boolean() })
+      .object({ name: categoryName, limit: limitAmount, carry: z.boolean(), from: month, archived: z.boolean() })
       .partial()
-      .refine((v) => v.limit === undefined || v.from, "Say which month the new limit starts from."),
+      .refine((v) => (v.limit === undefined && v.carry === undefined) || v.from, "Say which month the new limit starts from."),
   );
   await withUser(c.at, async (db) => {
     const { rowCount } = await db.query(
@@ -22,7 +22,7 @@ export const PATCH = route(async (c) => {
       [id, b.name ?? null, b.archived ?? null],
     );
     if (!rowCount) throw missing();
-    if (b.limit !== undefined) await setLimit(db, c.at.budget, id, b.limit, b.from!);
+    if (b.limit !== undefined || b.carry !== undefined) await setLimit(db, c.at.budget, id, b, b.from!);
   }).catch(onPgError("23505", new ApiError(409, "name_taken", "You already have a category with that name.")));
   return null;
 });

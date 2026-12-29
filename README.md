@@ -14,11 +14,11 @@ Set a monthly limit for each kind of spending, log what you spend, and see at mo
 
 **Review.** See where you went over and by how much, how much of your income you kept, and six months side by side. When a limit keeps failing, Within suggests a realistic one. Past months keep the limits they had.
 
-**Plan.** Set limits, add rent, EMIs, subscriptions and pay once so each is recorded on its date, and save towards goals with a monthly amount worked out for you.
+**Plan.** Set limits, let what is left of one roll into the next month, add rent, EMIs, subscriptions and pay once so each is recorded on its date, and save towards goals with a monthly amount worked out for you.
 
 **Net worth.** Track what you have and what you owe, and watch the difference change over a year.
 
-**Shared budgets.** Invite family, a partner or flatmates by link or email. Everyone sees the same budget, each payment shows who paid, and the review says who owes whom to even it out. Personal budgets stay private.
+**Shared budgets.** Invite family, a partner or flatmates by link or email. Everyone sees the same budget, each payment shows who paid, and the review says who owes whom and lets you mark it as paid back. Personal budgets stay private.
 
 **Import and export.** Read a bank statement in CSV form on your own device, check it, and save. Importing the same file twice adds nothing twice. Download everything, or delete the whole account, at any time.
 
@@ -28,7 +28,7 @@ It works on phones and in light and dark mode, can be installed from the browser
 
 ![Net worth: a year's trend, with accounts and loans below](docs/worth.png)
 
-![A shared budget in review: limits, who paid what, and what would split it evenly](docs/shared.png)
+![A shared budget in review: limits, who paid what, who owes whom, and what was paid back](docs/shared.png)
 
 <p>
   <img src="docs/phone-month.png" width="260" alt="The month on a phone, in dark mode">
@@ -111,6 +111,8 @@ New tables holding user data need a `user_id`, a policy and a grant, as in `migr
 
 ## Rules worth knowing
 
+- Carrying is set per category and has a start month like a limit does. What is unspent is added to the next month; going over uses that up but never lowers the next month.
+- A shared budget is evened out month by month, between the people who were in it that month. Someone who joined later owes nothing for earlier months.
 - A shared budget has one owner, who invites and removes people. If they delete their account it passes to whoever has been in it longest.
 - When someone leaves a shared budget, what they recorded stays.
 - Amounts are whole numbers of paise or cents.
@@ -131,10 +133,10 @@ All under `/api/v1`, JSON in and out. Errors look like `{ "error": { "code", "me
 | `GET`, `PATCH`, `DELETE /me` | Profile, password, delete account |
 | `POST /me/verification` | Send the confirmation email again |
 | `GET /categories?month=2026-12`, `POST /categories` | List, add |
-| `PATCH`, `DELETE /categories/:id` | Rename, change limit (`limit` with `from`), archive |
+| `PATCH`, `DELETE /categories/:id` | Rename, change limit (`limit` or `carry`, with `from`), archive |
 | `GET /transactions?month=&category=&q=&cursor=`, `POST /transactions` | List by page, add |
 | `PATCH`, `DELETE /transactions/:id` | Edit, delete |
-| `GET /summary?month=2026-12&months=6` | Spend and limit per category, and income, per month |
+| `GET /summary?month=2026-12&months=6` | Spend, limit and carried amount per category, income, and in a shared budget who paid and what was settled, per month |
 | `POST /transactions/import` | Add up to 2,000 at once, skipping those already there |
 | `GET /suggestions` | The last category used for each note |
 | `GET`, `POST /repeats`, `PATCH`, `DELETE /repeats/:id` | Repeating payments |
@@ -145,6 +147,7 @@ All under `/api/v1`, JSON in and out. Errors look like `{ "error": { "code", "me
 | `GET /export` | All transactions as CSV |
 | `GET`, `POST /budgets`, `GET`, `PATCH`, `DELETE /budgets/:id` | Budgets the person belongs to, and who is in each |
 | `POST /budgets/:id/invites`, `DELETE /budgets/:id/invites/:invite` | Make or cancel an invitation |
+| `POST /settlements`, `DELETE /settlements/:id` | Record that someone paid another back, or undo it. `seen` is how many settlements your screen shows for the month; a `409` means it is out of date |
 | `DELETE /budgets/:id/members/:person` | Remove someone, or leave |
 | `POST /invites` with `token` | See an invitation; add `"accept": true` to join |
 

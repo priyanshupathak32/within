@@ -25,6 +25,7 @@ export function Meters({ lines, money, onPick }: Props) {
             <span className="sub">
               {money(l.spent)} of {money(l.limit)}
               {l.limit > 0 && `, ${Math.round(share * 100)}%`}
+              {l.carried > 0 && `. Includes ${money(l.carried)} carried over`}
             </span>
           </li>
         );

@@ -58,6 +58,7 @@ beforeAll(async () => {
   ids.repeats = (await go(asha, "repeats", "GET")).json.repeats[0].id;
   ids.goals = (await go(asha, "goals", "POST", { name: SECRET, target: 900 })).json.id;
   await go(asha, "goals/[id]", "POST", { amount: 100 }, { id: ids.goals });
+  ids.settlements = (await pool().query("insert into settlements (user_id, month, from_person, to_person, amount) values ($1, '2026-12-01', $1, $2, 5) returning id", [asha.id, bilal.id])).rows[0].id;
   ids.accounts = (await go(asha, "accounts", "POST", { name: SECRET, kind: "own", balance: 1, on: TODAY })).json.id;
 });
 afterAll(() => pool().end());
@@ -171,6 +172,7 @@ test("guessing at someone's password does not lock them out", async () => {
 }, 60_000);
 
 test("deleting one account leaves the others whole", async () => {
+  await pool().query("delete from settlements where to_person = $1", [bilal.id]); // The one row that names both of them.
   const before = await snapshot(asha.id);
   expect((await go(bilal, "me", "DELETE", { currentPassword: PW })).status).toBe(204);
   expect((await go(bilal, "goals", "GET")).status).toBe(401);
@@ -199,13 +201,13 @@ test("a shared budget is closed to strangers on every route, and never mixes wit
   await go(member, "transactions", "POST", { ...newItem, categoryId: cat, amount: 7, note: "by member" }, {}, at);
   await go(member, "goals", "POST", { name: "Sofa", target: 5 }, {}, at);
   for (const p of [owner, member]) expect((await go(p, "transactions", "GET", undefined, {}, at)).json.transactions).toHaveLength(2);
-  expect((await go(owner, "summary", "GET", undefined, {}, at + "&month=2026-12")).json.paid).toEqual([{ id: member.id, spent: 7 }, { id: owner.id, spent: 5 }]);
+  expect((await go(owner, "summary", "GET", undefined, {}, at + "&month=2026-12")).json.paid.at(-1)).toEqual([{ id: member.id, spent: 7 }, { id: owner.id, spent: 5 }]);
   // None of it reached anyone's own budget.
   expect(await Promise.all([owner, member].map((p) => snapshot(p.id)))).toEqual(mine);
   for (const p of [owner, member]) expect((await go(p, "transactions", "GET")).json.transactions).toEqual([]);
 
   const before = await snapshot(home);
-  const body = { name: "x", limit: 1, from: "2026-12", amount: 1, target: 1, balance: 1, on: TODAY, kind: "own", spentOn: TODAY, categoryId: null, every: "week", startsOn: TODAY, today: TODAY, items: [{ ...newItem, note: "" }] };
+  const body = { name: "x", limit: 1, from: "2026-12", amount: 1, target: 1, balance: 1, on: TODAY, kind: "own", spentOn: TODAY, categoryId: null, every: "week", startsOn: TODAY, today: TODAY, month: "2026-12", fromPerson: owner.id, toPerson: member.id, seen: 0, items: [{ ...newItem, note: "" }] };
   for (const f of contents()) {
     const mod = await load(f);
     for (const m of METHODS.filter((m) => mod[m])) for (const budget of [home, owner.id, randomUUID(), "nonsense"]) {
@@ -296,4 +298,44 @@ test("a shared budget can start from a copy of the owner's limits", async () => 
   const names = async (qs: string) => (await go(p, "categories", "GET", undefined, {}, `?month=2026-12${qs}`)).json.categories.map((c: any) => [c.name, c.limit]);
   expect(await names(`&budget=${id}`)).toEqual([["Food", 500], ["Fun", 200]]);
   expect(await names("")).toEqual([["Food", 500], ["Fun", 200]]);
+});
+
+test("settling: recorded once when two tap together, undone by either, closed to others", async () => {
+  const [owner, member, stranger] = [await person(), await person(), await person()];
+  const home = await shareOf(owner);
+  await accept(member, await inviteTo(owner, home));
+  const at = `?budget=${home}`;
+  const debt = { month: "2026-12", fromPerson: member.id, toPerson: owner.id, amount: 500, seen: 0 };
+  const both = await Promise.all([owner, member].map((p) => go(p, "settlements", "POST", debt, {}, at)));
+  expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+  const settled = async () => (await go(owner, "summary", "GET", undefined, {}, at + "&month=2026-12&months=6")).json.settled;
+  expect(await settled()).toMatchObject([{ month: "2026-12", from: member.id, to: owner.id, amount: 500 }]);
+  for (const bad of [{ toPerson: stranger.id }, { toPerson: member.id }, { amount: 0 }, { month: "2026-13" }])
+    expect((await go(owner, "settlements", "POST", { ...debt, seen: 1, ...bad }, {}, at)).status).toBe(400);
+  expect((await go(owner, "settlements", "POST", { ...debt, toPerson: member.id, fromPerson: owner.id })).status).toBe(400); // Not in a personal budget.
+  const { id } = (await settled())[0];
+  expect((await go(stranger, "settlements/[id]", "DELETE", undefined, { id })).status).toBe(404);
+  expect((await go(member, "settlements/[id]", "DELETE", undefined, { id }, at)).status).toBe(204);
+  expect(await settled()).toEqual([]);
+  expect((await go(owner, "summary", "GET", undefined, {}, "?month=2026-12")).json).toMatchObject({ paid: [[]], settled: [] });
+});
+
+test("carrying through the API: into the next month, and history stays put when it is turned off", async () => {
+  const p = await person();
+  const id = (await go(p, "categories", "POST", { name: "Food", limit: 1000, from: "2026-08" })).json.id;
+  const set = (body: object) => go(p, "categories/[id]", "PATCH", body, { id });
+  const view = async (month = "2026-12") => (await go(p, "summary", "GET", undefined, {}, `?month=${month}&months=3`)).json.categories[0];
+  await go(p, "transactions", "POST", { ...newItem, categoryId: id, amount: 400, spentOn: "2026-10-09" });
+  await set({ limit: 3000, from: "2026-12" });
+  expect((await set({ carry: true, from: "2026-10" })).status).toBe(204);
+  expect(await view()).toMatchObject({ limits: [1000, 1000, 3000], carried: [0, 600, 1600] }); // The planned limit survived.
+  expect((await go(p, "summary", "GET", undefined, {}, "?month=2026-12")).json.categories[0].carried).toEqual([1600]); // Same answer from a shorter window.
+  await set({ carry: false, from: "2026-12" });
+  expect(await view("2027-01")).toMatchObject({ limits: [1000, 3000, 3000], carried: [600, 1600, 0] });
+  await set({ limit: 3500, from: "2027-01" });
+  await set({ carry: true, from: "2027-01" });
+  await set({ limit: 3600, from: "2027-01" }); // Changing the amount keeps carrying on.
+  expect((await go(p, "categories", "GET", undefined, {}, "?month=2027-01")).json.categories[0]).toMatchObject({ limit: 3600, carry: true });
+  expect((await go(p, "categories", "GET", undefined, {}, "?month=2026-12")).json.categories[0]).toMatchObject({ limit: 3000, carry: false, next: { month: "2027-01", limit: 3600 } });
+  expect((await set({ carry: true })).status).toBe(400);
 });

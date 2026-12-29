@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Browser, Page } from "@playwright/test";
-import { account, addExpense, expect, heading, mailLink, NOW, PW, send, test } from "./helpers";
+import { account, addExpense, backdate, expect, heading, mailLink, NOW, PW, send, test } from "./helpers";
 
 async function another(browser: Browser) {
   const page = await (await browser.newContext({ timezoneId: "Asia/Kolkata" })).newPage();
@@ -21,6 +21,7 @@ async function household(page: Page, browser: Browser) {
   await account(other, { "Ravi only": 100 });
   await named(other, "Ravi");
   await send(other, "POST", "/invites", { token: link.split("token=")[1], accept: true });
+  await backdate(id); // These tests live in December 2026, whenever they are run.
   return { id, cat, other };
 }
 
@@ -79,7 +80,7 @@ test("who paid, on whose behalf, and evening it out", async ({ page, browser }) 
   await expect(page.locator(".tx li")).toContainText("paid by Ravi");
   await send(page, "POST", `/transactions?budget=${id}`, { categoryId: cat, amount: 300000, spentOn: "2026-12-05", note: "Shop" });
   await page.getByRole("link", { name: "Review" }).click();
-  await expect(page.getByText("To split it evenly: Ravi gives Asha ₹1,000.")).toBeVisible();
+  await expect(page.getByText("Ravi owes Asha ₹1,000")).toBeVisible();
 
   // Moving a payment to someone else in the edit window.
   await page.getByRole("link", { name: "Month", exact: true }).click();
@@ -87,7 +88,7 @@ test("who paid, on whose behalf, and evening it out", async ({ page, browser }) 
   await page.getByRole("dialog").getByLabel("Paid by").selectOption("Me");
   await page.getByRole("button", { name: "Save changes" }).click();
   await page.getByRole("link", { name: "Review" }).click();
-  await expect(page.getByText("Ravi gives Asha ₹2,000")).toBeVisible();
+  await expect(page.getByText("Ravi owes Asha ₹2,000")).toBeVisible();
 
   // Personal pages carry none of this.
   await pick(page).selectOption("Personal");
@@ -173,4 +174,37 @@ test("shared screens are accessible and fit a phone", async ({ page, browser }) 
       expect.soft((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${path} ${v.id}: ${v.nodes.map((n) => n.target)}`)).toEqual([]);
     }
   }
+});
+
+test("settling up, a clash, undoing, and earlier months", async ({ page, browser }) => {
+  const { id, cat, other } = await household(page, browser);
+  const q = `?budget=${id}`;
+  await send(page, "POST", `/transactions${q}`, { categoryId: cat, amount: 300000, spentOn: "2026-12-05", note: "Shop" });
+  await send(other, "POST", `/transactions${q}`, { categoryId: cat, amount: 80000, spentOn: "2026-11-05", note: "Gas" });
+  for (const p of [page, other]) {
+    await p.goto("/app");
+    await pick(p).selectOption("Home");
+    await p.getByRole("link", { name: "Review" }).click();
+    await expect(p.getByText("Ravi owes Asha ₹1,500")).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Mark as paid: Ravi to Asha, ₹1,500" }).click();
+  await expect(page.getByText("Ravi paid Asha ₹1,500 back")).toBeVisible();
+  await expect(page.getByText("All settled for this month.")).toBeVisible();
+
+  await other.getByRole("button", { name: /Mark as paid/ }).click(); // His screen is out of date.
+  await expect(other.getByText("Someone just updated this. Here is where it stands now.")).toBeVisible();
+  await expect(other.getByText("Ravi paid Asha ₹1,500 back")).toHaveCount(1);
+  await expect(other.getByRole("button", { name: /Mark as paid/ })).toHaveCount(0);
+
+  await page.getByRole("button", { name: /^Undo: Ravi to Asha/ }).click();
+  await expect(page.getByText("Ravi owes Asha ₹1,500")).toBeVisible();
+
+  await expect(page.getByText("Not settled yet:")).toBeVisible();
+  await page.getByRole("link", { name: "November 2026" }).click();
+  await expect(page.getByText("Asha owes Ravi ₹400")).toBeVisible();
+  await page.getByRole("button", { name: /Mark as paid/ }).click();
+  await expect(page.getByText("All settled for this month.")).toBeVisible();
+  await page.getByRole("link", { name: "Next month" }).click();
+  await expect(page.getByText("Ravi owes Asha ₹1,500")).toBeVisible();
+  await expect(page.getByText("Not settled yet:")).toHaveCount(0);
 });

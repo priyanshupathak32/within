@@ -1,11 +1,11 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PlanNav } from "@/components/plan";
 import { LoadError, useApp } from "@/components/shell";
 import { addMonths, parseMoney, plainMoney } from "@/lib/budget";
 import { api, monthName, useApi, useSubmit } from "@/lib/client";
 
-type Category = { id: string; name: string; limit: number; archived: boolean; next: { month: string; limit: number } | null };
+type Category = { id: string; name: string; limit: number; carry: boolean; archived: boolean; next: { month: string; limit: number } | null };
 const BAD = "Enter a limit like 5000 or 499.50.";
 
 export default function LimitsPage() {
@@ -29,7 +29,7 @@ export default function LimitsPage() {
           {[current, addMonths(current, 1)].map((m, i) => <option key={m} value={m}>{monthName(m)}{i ? "" : " (this month)"}</option>)}
         </select>
       </label>
-      <p className="mute small">Earlier months keep the limits they had.</p>
+      <p className="mute small">Earlier months keep the limits they had. Going over a limit never takes anything from the next month.</p>
       <ul style={{ marginTop: 12 }}>
         {active.map((c) => <Row key={`${c.id}:${c.name}:${c.limit}`} c={c} from={from} reload={reload} />)}
       </ul>
@@ -52,6 +52,21 @@ function Row({ c, from, reload }: { c: Category; from: string; reload: () => voi
   const [limit, setLimit] = useState(plainMoney(c.limit));
   const { busy, error, setError, run } = useSubmit();
   const dirty = name.trim() !== c.name || parseMoney(limit) !== c.limit;
+  // Shown at once, and put back only if saving fails.
+  const [carry, setCarry] = useState(c.carry);
+  useEffect(() => setCarry(c.carry), [c.carry]);
+  const toggle = (on: boolean) => {
+    setCarry(on);
+    run(async () => {
+      try {
+        await api(`/categories/${c.id}`, "PATCH", { carry: on, from: today.slice(0, 7) });
+      } catch (e) {
+        setCarry(!on);
+        throw e;
+      }
+      reload();
+    });
+  };
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     const amount = parseMoney(limit);
@@ -77,6 +92,11 @@ function Row({ c, from, reload }: { c: Category; from: string; reload: () => voi
               onClick={() => run(async () => { await api(`/categories/${c.id}`, "PATCH", { limit: c.limit, from: c.next!.month }); reload(); })}>Cancel change</button>
           </p>
         )}
+        <label className="wide tick">
+          <input type="checkbox" checked={carry} disabled={busy} aria-label={`Add what’s left of ${c.name} to next month`}
+            onChange={(e) => toggle(e.target.checked)} />
+          <span>Add what’s left to next month</span>
+        </label>
         {error && <p className="wide error" role="alert">{error}</p>}
       </form>
     </li>

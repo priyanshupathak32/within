@@ -17,7 +17,7 @@ export const POST = route(async (c) => {
     const { rows: n } = await db.query("select count(*)::int as n from categories");
     if (n[0].n >= MAX_CATEGORIES) throw new ApiError(409, "too_many", `You can have up to ${MAX_CATEGORIES} categories.`);
     const { rows } = await db.query("insert into categories (user_id, name) values ($1, $2) returning id", [c.at.budget, b.name]);
-    await setLimit(db, c.at.budget, rows[0].id, b.limit, b.from);
+    await setLimit(db, c.at.budget, rows[0].id, { limit: b.limit }, b.from);
     return rows[0].id;
   }).catch(onPgError("23505", new ApiError(409, "name_taken", `You already have a category called ${b.name}.`)));
   return Response.json({ id }, { status: 201 });

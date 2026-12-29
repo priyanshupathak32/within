@@ -8,7 +8,7 @@ import { planPages } from "./plan";
 import { addMonths, today } from "@/lib/budget";
 import { api, messageOf, monthName, rememberBudget, rememberedBudget, setRequestBudget, useApi } from "@/lib/client";
 
-export type PersonInBudget = { id: string; name: string; email: string | null; role: string | null };
+export type PersonInBudget = { id: string; name: string; email: string | null; role: string | null; joined: string | null };
 type Ctx = {
   user: User; setUser: (u: User) => void; today: string; money: (minor: number) => string;
   /** The budget on screen, and everyone who is or was in it. People is empty in a personal one. */

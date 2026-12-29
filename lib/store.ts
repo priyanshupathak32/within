@@ -2,7 +2,7 @@ import type { Db } from "./db";
 import { env } from "./env";
 import { ApiError } from "./errors";
 import type { Summary } from "./budget";
-import { addMonths } from "./budget";
+import { addMonths, carriedInto } from "./budget";
 
 /** The limit in force in month m; months before the first limit use that first one. */
 const limitAt = (m: string) => `coalesce(
@@ -38,25 +38,57 @@ export async function summary(db: Db, month: string, count: number, shared = fal
   const paid = shared
     ? (
         await db.query(
-          `select paid_by as id, sum(amount)::bigint as spent from transactions
-            where category_id is not null and spent_on >= ($1 || '-01')::date and spent_on < ($1 || '-01')::date + interval '1 month'
-            group by paid_by order by 2 desc`,
-          [month],
+          `select to_char(spent_on, 'YYYY-MM') as month, paid_by as id, sum(amount)::bigint as spent from transactions
+            where category_id is not null and spent_on >= ($1 || '-01')::date and spent_on < ($2 || '-01')::date + interval '1 month'
+            group by 1, 2 order by 3 desc`,
+          [months[0], month],
         )
       ).rows
     : [];
+  const settled = shared
+    ? (
+        await db.query(
+          `select id, to_char(month, 'YYYY-MM') as month, from_person as "from", to_person as "to", amount from settlements
+            where month between ($1 || '-01')::date and ($2 || '-01')::date order by created_at, id`,
+          [months[0], month],
+        )
+      ).rows
+    : [];
+  const carried = await carriedFor(db, months);
   return {
     months,
-    paid,
+    paid: months.map((m) => paid.filter((p) => p.month === m).map(({ id, spent }) => ({ id, spent }))),
+    settled,
     income: income.rows.map((r) => r.total),
-    categories: rows.map((r) => ({ ...r, limits: r.limits.map(Number), spent: r.spent.map(Number) })),
+    categories: rows.map((r) => ({ ...r, limits: r.limits.map(Number), spent: r.spent.map(Number), carried: carried.get(r.id) ?? months.map(() => 0) })),
   };
+}
+
+/** Carrying can reach back further than the months asked for, so it is worked out from where it began. */
+async function carriedFor(db: Db, months: string[]) {
+  const { rows } = await db.query(
+    `select category_id as id, to_char(effective_from, 'YYYY-MM') as "from", amount, carry from category_limits
+      where category_id in (select category_id from category_limits where carry) order by effective_from`,
+  );
+  const out = new Map<string, number[]>();
+  if (!rows.length) return out;
+  const start = rows.find((r) => r.carry)!.from;
+  const { rows: spent } = await db.query(
+    `select category_id as id, to_char(spent_on, 'YYYY-MM') as month, sum(amount)::bigint as total from transactions
+      where category_id = any($1::uuid[]) and spent_on >= ($2 || '-01')::date and spent_on < ($3 || '-01')::date + interval '1 month' group by 1, 2`,
+    [[...new Set(rows.map((r) => r.id))], start, months.at(-1)],
+  );
+  const total = new Map(spent.map((s) => [s.id + s.month, s.total as number]));
+  for (const id of new Set<string>(rows.map((r) => r.id)))
+    out.set(id, carriedInto(rows.filter((r) => r.id === id), (m) => total.get(id + m) ?? 0, months));
+  return out;
 }
 
 export async function listCategories(db: Db, month: string) {
   const { rows } = await db.query(
     `select c.id, c.name, c.archived_at is not null as archived,
             ${limitAt("($1 || '-01')::date")} as "limit",
+            coalesce((select l.carry from category_limits l where l.category_id = c.id and l.effective_from <= ($1 || '-01')::date order by l.effective_from desc limit 1), false) as carry,
             (select json_build_object('month', to_char(l.effective_from, 'YYYY-MM'), 'limit', l.amount)
                from category_limits l
               where l.category_id = c.id and l.effective_from > ($1 || '-01')::date
@@ -68,18 +100,31 @@ export async function listCategories(db: Db, month: string) {
   return rows;
 }
 
-/** Applies from this month onward; earlier months keep the limit they had. */
-export async function setLimit(db: Db, userId: string, categoryId: string, limit: number, from: string) {
-  await db.query("delete from category_limits where category_id = $1 and effective_from >= ($2 || '-01')::date", [categoryId, from]);
-  // Nothing to record when this is already the limit, as when a planned change is cancelled.
+/**
+ * Applies from a month onward; earlier months keep the limit they had. A new
+ * amount replaces any change planned for later. Turning carrying on or off
+ * leaves planned amounts alone.
+ */
+export async function setLimit(db: Db, budget: string, categoryId: string, change: { limit?: number; carry?: boolean }, from: string) {
+  await db.query("select from categories where id = $1 for update", [categoryId]); // One change at a time.
+  const { rows } = await db.query(
+    `select amount, carry from category_limits where category_id = $1
+      order by effective_from > ($2 || '-01')::date, abs(effective_from - ($2 || '-01')::date) limit 1`,
+    [categoryId, from],
+  );
+  const amount = change.limit ?? rows[0]?.amount ?? 0, carry = change.carry ?? rows[0]?.carry ?? false;
+  if (change.limit !== undefined) await db.query("delete from category_limits where category_id = $1 and effective_from >= ($2 || '-01')::date", [categoryId, from]);
+  else await db.query("update category_limits set carry = $3 where category_id = $1 and effective_from >= ($2 || '-01')::date", [categoryId, from, carry]);
+  // Nothing to record when this is already so, as when a planned change is cancelled.
   await db.query(
-    `insert into category_limits (user_id, category_id, effective_from, amount)
-     select $1::uuid, $2::uuid, ($3 || '-01')::date, $4::bigint
-      where $4::bigint is distinct from (
-        select amount from category_limits where category_id = $2::uuid and effective_from < ($3 || '-01')::date
-         order by effective_from desc limit 1)
-     on conflict (category_id, effective_from) do update set amount = excluded.amount`,
-    [userId, categoryId, from, limit],
+    `insert into category_limits (user_id, category_id, effective_from, amount, carry)
+     select $1::uuid, $2::uuid, ($3 || '-01')::date, $4::bigint, $5::boolean
+      where not exists (
+        select from (select amount, carry from category_limits where category_id = $2::uuid and effective_from < ($3 || '-01')::date
+                      order by effective_from desc limit 1) p
+         where p.amount = $4::bigint and p.carry = $5::boolean)
+     on conflict (category_id, effective_from) do update set amount = excluded.amount, carry = excluded.carry`,
+    [budget, categoryId, from, amount, carry],
   );
 }
 

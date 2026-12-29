@@ -10,7 +10,7 @@ export const GET = route(async (c) => {
   return asSystem(async (db) => {
     const role = await roleIn(db, id, c.user.id);
     const { rows: people } = await db.query(
-      `select u.id, coalesce(nullif(u.name, ''), u.email) as name, u.email, m.role
+      `select u.id, coalesce(nullif(u.name, ''), u.email) as name, u.email, m.role, to_char(m.joined_at at time zone 'UTC', 'YYYY-MM') as joined
          from users u left join members m on m.person_id = u.id and m.budget_id = $1
         where m.person_id is not null or u.id in (select paid_by from transactions where user_id = $1)
         order by m.role is null, m.role desc, m.joined_at`,

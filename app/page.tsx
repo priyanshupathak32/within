@@ -7,7 +7,7 @@ import { currentUser } from "@/lib/session";
 const example: Line[] = (
   [["Groceries", 9000, 6420], ["Eating out", 4000, 5150], ["Fuel", 3500, 3080], ["Bills", 6000, 4210]] as const
 ).map(([name, limit, spent]) => ({
-  id: name, name, limit: limit * 100, spent: spent * 100, left: (limit - spent) * 100, state: stateOf(spent, limit),
+  id: name, name, limit: limit * 100, spent: spent * 100, carried: 0, left: (limit - spent) * 100, state: stateOf(spent, limit),
 }));
 const rupees = (n: number) => "₹" + (n / 100).toLocaleString("en-IN");
 
@@ -38,7 +38,7 @@ export default async function Home() {
         <div className="wrap three">
           <section><h2>Log it in seconds</h2><p>Amount, category, done. Or type a note and the category fills itself in. Bills and pay that repeat are recorded for you.</p></section>
           <section><h2>Review the month</h2><p>See where you went over, by how much, and whether it’s a one-off or a habit across six months.</p></section>
-          <section><h2>See the whole picture</h2><p>Save towards goals, import your bank statement, track net worth, and share a budget with family to see who paid for what.</p></section>
+          <section><h2>See the whole picture</h2><p>Save towards goals, import your bank statement, track net worth, and share a budget with family and settle up.</p></section>
         </div>
       </main>
     </>

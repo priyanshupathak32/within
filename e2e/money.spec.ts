@@ -198,3 +198,41 @@ test("the site can be installed as an app", async ({ page }) => {
   expect(m.start_url).toBe("/app");
   for (const i of m.icons) expect((await page.request.get(i.src)).headers()["content-type"]).toBe("image/png");
 });
+
+test("carrying what is left into the next month", async ({ page }) => {
+  const { ids } = await account(page, { Groceries: 9000, Fun: 1000 });
+  await spend(page, ids.Groceries!, 7500, "2026-11-10");
+  await spend(page, ids.Fun!, 1800, "2026-11-10");
+  await page.goto("/app/limits");
+  const groceries = page.getByLabel("Add what’s left of Groceries to next month");
+  await groceries.check();
+  await expect(groceries).toBeEnabled();
+  await page.reload();
+  await expect(groceries).toBeChecked();
+  await page.route("**/categories/*", (route) => route.abort()); // A failed save puts the tick back and says so.
+  await groceries.click();
+  await expect(page.getByText("You seem to be offline.")).toBeVisible();
+  await expect(groceries).toBeChecked();
+  await page.unroute("**/categories/*");
+  await page.goto("/app?month=2027-01"); // December's 9,000 is untouched, so all of it moves on.
+  await expect(heading(page, "₹19,000 left")).toBeVisible();
+  await expect(page.getByText("₹0 spent of ₹19,000, which includes ₹9,000 carried over")).toBeVisible();
+  await expect(page.getByText("₹0 of ₹18,000, 0%. Includes ₹9,000 carried over")).toBeVisible();
+
+  await send(page, "PATCH", `/categories/${ids.Groceries}`, { carry: true, from: "2026-11" });
+  await send(page, "PATCH", `/categories/${ids.Fun}`, { carry: true, from: "2026-11" });
+  await page.goto("/app"); // 1,500 left of Groceries; Fun went over, which takes nothing away.
+  await expect(heading(page, "₹11,500 left")).toBeVisible();
+  await spend(page, ids.Groceries!, 10000, "2026-12-10");
+  await page.goto("/app/review");
+  await expect(page.getByText("Every category is within its limit.")).toBeVisible();
+  await expect(page.getByRole("row", { name: /Groceries/ }).locator("td.over")).toHaveCount(0);
+
+  await page.goto("/app/limits");
+  await groceries.uncheck();
+  await expect(groceries).toBeEnabled();
+  await page.goto("/app");
+  await expect(heading(page, "₹1,500 left")).toBeVisible(); // This month keeps what it was given.
+  await page.goto("/app?month=2027-01");
+  await expect(page.getByText("₹0 of ₹9,000, 0%")).toBeVisible();
+});

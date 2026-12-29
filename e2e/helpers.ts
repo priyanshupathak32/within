@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
+import pg from "pg";
 import { test as base, expect, type Page } from "@playwright/test";
 
 export { expect };
@@ -63,3 +64,11 @@ export async function addExpense(page: Page, category: string, amount: string, n
   await form.getByRole("button", { name: button }).click();
 }
 export const heading = (page: Page, name: string | RegExp) => page.getByRole("heading", { name });
+
+/** Makes a shared budget and everyone in it date from the start of 2026. */
+export async function backdate(budget: string) {
+  const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL ?? "postgres://within:within@localhost:5432/within_e2e_test" });
+  await db.connect();
+  await db.query("update members set joined_at = '2026-01-01T00:00:00Z' where budget_id = $1", [budget]);
+  await db.end();
+}

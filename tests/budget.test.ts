@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { addMonths, advice, daysIn, evenOut, monthView, niceLimit, parseMoney, stateOf } from "@/lib/budget";
+import { addMonths, advice, carriedInto, daysIn, evenOut, monthView, niceLimit, owed, parseMoney, stateOf } from "@/lib/budget";
 
 test("money is parsed exactly", () => {
   expect(parseMoney("1,25,000.50")).toBe(12500050);
@@ -25,10 +25,10 @@ test("exactly on the limit is not over it", () => {
 
 test("archived categories count only in months they were used", () => {
   const s = {
-    months: ["2026-11", "2026-12"], income: [0, 0], paid: [],
+    months: ["2026-11", "2026-12"], income: [0, 0], paid: [], settled: [],
     categories: [
-      { id: "a", name: "A", archived: false, limits: [100, 100], spent: [50, 60] },
-      { id: "b", name: "B", archived: true, limits: [40, 40], spent: [30, 0] },
+      { id: "a", name: "A", archived: false, limits: [100, 100], carried: [0, 0, 0, 0], spent: [50, 60] },
+      { id: "b", name: "B", archived: true, limits: [40, 40], carried: [0, 0, 0, 0], spent: [30, 0] },
     ],
   };
   expect(monthView(s, 0)).toMatchObject({ limit: 140, spent: 80 });
@@ -43,8 +43,8 @@ test("suggested limits are round numbers at or above the spend", () => {
 
 test("advice waits for three finished months", () => {
   const months = ["2026-09", "2026-10", "2026-11", "2026-12"];
-  const cat = (name: string, spent: number[]) => ({ id: name, name, archived: false, limits: Array(4).fill(100000), spent });
-  const s = { months, income: [0, 0, 0, 0], paid: [], categories: [cat("Food", [120000, 130000, 90000, 999999]), cat("Fun", [20000, 10000, 30000, 0]), cat("Rent", [100000, 100000, 100000, 0])] };
+  const cat = (name: string, spent: number[]) => ({ id: name, name, archived: false, limits: Array(4).fill(100000), carried: [0, 0, 0, 0], spent });
+  const s = { months, income: [0, 0, 0, 0], paid: [], settled: [], categories: [cat("Food", [120000, 130000, 90000, 999999]), cat("Fun", [20000, 10000, 30000, 0]), cat("Rent", [100000, 100000, 100000, 0])] };
   const out = advice(s, "2026-12");
   expect(out.map((a) => [a.name, a.kind])).toEqual([["Food", "raise"], ["Fun", "lower"]]);
   expect(out[0]).toMatchObject({ over: 2, months: 3, average: 113333 });
@@ -67,4 +67,35 @@ test("evening out leaves everyone having paid the same, in few hand-overs", () =
     expect(Math.max(...now.values()) - Math.min(...now.values())).toBeLessThanOrEqual(100 * ids.length);
     expect(moves.length).toBeLessThan(ids.length);
   }
+});
+
+test("carrying: unspent moves on, overspending never does", () => {
+  const months = ["2026-08", "2026-09", "2026-10", "2026-11", "2026-12", "2027-01"];
+  const spent: Record<string, number> = { "2026-09": 60, "2026-10": 100, "2026-11": 500, "2026-12": 30 };
+  const row = (from: string, amount: number, carry: boolean) => ({ from, amount, carry });
+  const into = (rows: ReturnType<typeof row>[]) => carriedInto(rows, (m) => spent[m] ?? 0, months);
+  expect(into([row("2026-09", 100, true)])).toEqual([0, 0, 40, 40, 0, 70]);
+  // On from November only, then off from December: October's leftover stays put, and November had none.
+  expect(into([row("2026-01", 100, false), row("2026-12", 100, true)])).toEqual([0, 0, 0, 0, 0, 70]);
+  expect(into([row("2026-09", 100, true), row("2026-10", 100, false)])).toEqual([0, 0, 40, 0, 0, 0]);
+  // A new amount applies from its own month.
+  expect(into([row("2026-09", 100, true), row("2026-12", 1000, true)])).toEqual([0, 0, 40, 40, 0, 970]);
+  expect(into([row("2026-09", 100, false)])).toEqual([0, 0, 0, 0, 0, 0]);
+});
+
+test("what is owed counts only people who were there, and what was paid back", () => {
+  const s = {
+    months: ["2026-11", "2026-12"], categories: [], income: [0, 0],
+    paid: [[{ id: "a", spent: 9000 }], [{ id: "a", spent: 9000 }]],
+    settled: [] as { id: string; month: string; from: string; to: string; amount: number }[],
+  };
+  const people = [{ id: "a", role: "owner", joined: "2026-10" }, { id: "b", role: "member", joined: "2026-12" }, { id: "gone", role: null, joined: null }];
+  expect(owed(s, 0, people)).toEqual([]); // b joined in December.
+  expect(owed(s, 1, people)).toEqual([{ from: "b", to: "a", amount: 4500 }]);
+  s.settled = [{ id: "1", month: "2026-12", from: "b", to: "a", amount: 4500 }];
+  expect(owed(s, 1, people)).toEqual([]);
+  s.paid[1] = [{ id: "a", spent: 11000 }]; // Another purchase after settling: only the rest is owed.
+  expect(owed(s, 1, people)).toEqual([{ from: "b", to: "a", amount: 1000 }]);
+  s.paid[1] = [{ id: "a", spent: 5000 }]; // One was a mistake and got deleted: some comes back.
+  expect(owed(s, 1, people)).toEqual([{ from: "a", to: "b", amount: 2000 }]);
 });
