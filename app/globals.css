@@ -71,7 +71,8 @@ label > span, .label { display: block; margin-bottom: 5px; font-size: 14px; font
 
 .top nav svg { display: none; }
 .subnav { display: flex; gap: 4px; margin: -8px 0 22px; border-bottom: 1px solid var(--line); }
-.subnav a { padding: 10px 14px; margin-bottom: -1px; font-weight: 650; color: var(--mute); text-decoration: none; border-bottom: 3px solid transparent; }
+.subnav.apart { margin-block: 14px; }
+.subnav a { white-space: nowrap; padding: 10px 14px; margin-bottom: -1px; font-weight: 650; color: var(--mute); text-decoration: none; border-bottom: 3px solid transparent; }
 .subnav a:hover { color: var(--ink); }
 .subnav a[aria-current] { color: var(--ink); border-color: var(--bar); }
 
@@ -239,6 +240,7 @@ tfoot td, tfoot th { font-weight: 750; }
   body:has(.tabs) { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
   body:has(.tabs) .toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
   .save { bottom: calc(60px + env(safe-area-inset-bottom)); }
+  .subnav a { padding-inline: 10px; }
   .cards li, .rest { grid-template-columns: minmax(0, 1fr); }
   .cards select { width: 100%; }
   .trio { grid-template-columns: 1fr 1fr; }
@@ -252,3 +254,22 @@ tfoot td, tfoot th { font-weight: 750; }
 @media (prefers-reduced-motion: no-preference) {
   .meter i, .big i { transition: width 0.35s ease-out; }
 }
+
+/* People and splitting */
+.folk { margin-block: 8px 28px; }
+.folk a { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 60px; padding: 10px 6px; margin-inline: -6px; text-decoration: none; border-bottom: 1px solid var(--line); }
+.folk a:hover { background: var(--soft); }
+.folk a > span:first-child { display: grid; overflow-wrap: anywhere; }
+.owes { flex: none; max-width: 55%; text-align: right; }
+.owes .small { display: block; }
+.out { color: var(--over); }
+.btn.gave { background: var(--over-fill); }
+.btn.got { background: light-dark(#17655c, #24756b); }
+.gave, .got { flex: 1 1 130px; max-width: 220px; }
+.cards li.entry { grid-template-columns: minmax(0, 1fr) auto; }
+.split { margin-top: 14px; padding: 16px 18px; max-width: 560px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+.shares { max-height: 300px; overflow-y: auto; }
+.shares li { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 12px; align-items: center; min-height: 52px; }
+.shares .tick span { overflow-wrap: anywhere; }
+.track i.past { background: var(--over-fill); }
+.paid a { overflow-wrap: anywhere; }

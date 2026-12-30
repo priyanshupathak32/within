@@ -2,7 +2,7 @@
 // answers, so a new version always shows as soon as there is a connection.
 // Data requests are not handled here: lib/client.ts keeps those answers.
 const PAGES = "pages-v1", FILES = "files-v1";
-const SCREENS = ["/app", "/app/review", "/app/limits", "/app/repeating", "/app/goals", "/app/worth", "/app/settings", "/app/sharing"];
+const SCREENS = ["/app", "/app/review", "/app/limits", "/app/repeating", "/app/goals", "/app/worth", "/app/people", "/app/year", "/app/settings", "/app/sharing"];
 const PATIENCE = 6000; // Longer than this on a bad line and the kept page is better.
 
 self.addEventListener("install", () => self.skipWaiting());

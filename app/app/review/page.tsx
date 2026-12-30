@@ -111,7 +111,7 @@ export default function ReviewPage() {
         )}
         {used.some(Boolean) && (
           <section className="block">
-            <h2>Six months side by side</h2>
+            <div className="row between"><h2>Six months side by side</h2><Link href={`/app/year?year=${month.slice(0, 4)}`}>See all of {month.slice(0, 4)}</Link></div>
             <p className="mute small" style={{ marginTop: 4 }}>What you spent each month. Red cells went over the limit set for that month.</p>
             <div className="scroll" ref={toLatest} tabIndex={0} role="region" aria-label="Spending by month">
               <table>

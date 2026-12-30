@@ -3,7 +3,7 @@ import { checkPassword, endSessions, hashPassword, sessionCookie, userColumns } 
 import { eraseBudget } from "@/lib/budgets";
 import { asSystem, pool } from "@/lib/db";
 import { ApiError, rateLimit, route } from "@/lib/http";
-import { currency, newPassword, password, personName } from "@/lib/schemas";
+import { currency, newPassword, password, personName, upi } from "@/lib/schemas";
 
 async function confirmPassword(userId: string, given: string) {
   await rateLimit(`confirm:${userId}`, 10, 900);
@@ -16,7 +16,7 @@ export const GET = route(async (c) => ({ user: c.user }));
 
 export const PATCH = route(async (c) => {
   const b = await c.body(
-    z.object({ name: personName, currency, password: newPassword, currentPassword: password }).partial(),
+    z.object({ name: personName, currency, upi, password: newPassword, currentPassword: password }).partial(),
   );
   let hash: string | null = null;
   if (b.password) {
@@ -26,8 +26,8 @@ export const PATCH = route(async (c) => {
   return asSystem(async (db) => {
     const { rows } = await db.query(
       `update users set name = coalesce($2, name), currency = coalesce($3, currency),
-              password_hash = coalesce($4, password_hash) where id = $1 returning ${userColumns}`,
-      [c.user.id, b.name ?? null, b.currency ?? null, hash],
+              password_hash = coalesce($4, password_hash), upi = case when $5 then $6 else upi end where id = $1 returning ${userColumns}`,
+      [c.user.id, b.name ?? null, b.currency ?? null, hash, b.upi !== undefined, b.upi ?? null],
     );
     if (hash) await endSessions(db, c.user.id, c.token);
     return { user: rows[0] };

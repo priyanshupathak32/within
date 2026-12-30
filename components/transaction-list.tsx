@@ -10,6 +10,11 @@ type Props = { month: string; categories: Category[]; filter: string; setFilter:
 export function TransactionList({ month, categories, filter, setFilter, version, changed }: Props) {
   const { money, user, people } = useApp();
   const who = (id?: string | null) => (id === user.id ? "you" : people.find((p) => p.id === id)?.name ?? "someone who left");
+  const how = (t: Transaction) => {
+    if (t.split) return `, for ${Object.keys(t.split).filter((id) => t.split![id]).map(who).join(" and ")}`;
+    const lent = t.lend?.reduce((n, l) => n + l.amount, 0) ?? 0;
+    return lent > 0 ? `${t.note ? ", " : " "}your share, ${money(lent)} paid for others` : lent < 0 ? `${t.note ? ", " : " "}your share, a friend paid` : "";
+  };
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
   const [rows, setRows] = useState<Transaction[] | null>(null);
@@ -53,7 +58,8 @@ export function TransactionList({ month, categories, filter, setFilter, version,
     setEditing(null);
     const { id, categoryId, amount, spentOn, note } = t;
     const paidBy = people.some((p) => p.role && p.id === t.paidBy) ? t.paidBy : undefined;
-    changed(`Deleted ${money(t.amount)}.`, () => api("/transactions", "POST", { id, categoryId, amount, spentOn, note, paidBy }));
+    const split = t.split && Object.keys(t.split).every((x) => people.some((p) => p.role && p.id === x)) ? t.split : undefined;
+    changed(`Deleted ${money(t.amount)}.`, () => api("/transactions", "POST", { id, categoryId, amount, spentOn, note, paidBy, split, lend: t.lend ?? undefined }));
   };
 
   return (
@@ -83,6 +89,7 @@ export function TransactionList({ month, categories, filter, setFilter, version,
                     <strong>{names.get(t.categoryId)}</strong>
                     {t.note && <span className="note"> {t.note}</span>}
                     {people.length > 1 && <span className="note">{t.note ? ", " : " "}{t.categoryId ? "paid by" : "received by"} {who(t.paidBy)}</span>}
+                    <span className="note">{how(t)}</span>
                   </span>
                   <strong className={t.categoryId ? undefined : "in"}>{t.categoryId ? "" : "+"}{money(t.amount)}</strong>
                 </button>

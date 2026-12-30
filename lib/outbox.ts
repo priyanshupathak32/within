@@ -1,7 +1,7 @@
 // Expenses waiting to reach the server. Shared by the website and the phone app.
 import type { Summary } from "./budget";
 
-export type Entry = { id: string; categoryId: string | null; amount: number; spentOn: string; note: string; paidBy?: string };
+export type Entry = { id: string; categoryId: string | null; amount: number; spentOn: string; note: string; paidBy?: string; split?: Record<string, number> | null; lend?: { contactId: string; amount: number }[] };
 /** `budget` is empty for the personal one. `problem` is set when the server refused it, so a person must decide. */
 export type Waiting = Entry & { budget: string; problem?: string };
 

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { addMonths, advice, carriedInto, daysIn, evenOut, monthView, niceLimit, owed, parseMoney, stateOf } from "@/lib/budget";
+import { addMonths, advice, carriedInto, daysIn, monthView, niceLimit, owed, parseMoney, splitBetween, stateOf } from "@/lib/budget";
 
 test("money is parsed exactly", () => {
   expect(parseMoney("1,25,000.50")).toBe(12500050);
@@ -51,22 +51,50 @@ test("advice waits for three finished months", () => {
   expect(advice(s, "2026-11")).toEqual([]);
 });
 
+const oneMonth = (paid: { id: string; spent: number }[], splits: any[] = [], settled: any[] = []) => ({ months: ["2026-12"], categories: [], income: [0], paid: [paid], splits: splits.map((x) => ({ month: "2026-12", ...x })), settled });
+const members = (...ids: string[]) => ids.map((id) => ({ id, role: "member", joined: "2026-01" }));
+
 test("evening out leaves everyone having paid the same, in few hand-overs", () => {
-  expect(evenOut([{ id: "a", spent: 90000 }, { id: "b", spent: 30000 }], ["a", "b"])).toEqual([{ from: "b", to: "a", amount: 30000 }]);
-  expect(evenOut([{ id: "a", spent: 5000 }], ["a"])).toEqual([]);
-  expect(evenOut([], ["a", "b"])).toEqual([]);
-  expect(evenOut([{ id: "gone", spent: 9999900 }], ["a", "b"])).toEqual([]); // Someone who left is not chased.
-  let seed = 3;
+  expect(owed(oneMonth([{ id: "a", spent: 90000 }, { id: "b", spent: 30000 }]), 0, members("a", "b"))).toEqual([{ from: "b", to: "a", amount: 30000 }]);
+  expect(owed(oneMonth([{ id: "a", spent: 5000 }]), 0, members("a"))).toEqual([]);
+  expect(owed(oneMonth([]), 0, members("a", "b"))).toEqual([]);
+  expect(owed(oneMonth([{ id: "gone", spent: 9999900 }]), 0, members("a", "b"))).toEqual([]); // Someone who left is not chased.
+});
+
+test("shares set by hand are followed, and random mixes always settle to the paisa", () => {
+  // a paid 900 for b alone, and 600 for everyone.
+  expect(owed(oneMonth([{ id: "a", spent: 150000 }], [{ payer: "a", person: "b", amount: 90000 }]), 0, members("a", "b", "c"))).toEqual([{ from: "b", to: "a", amount: 110000 }, { from: "c", to: "a", amount: 20000 }]);
+  // Someone named by hand after joining late owes that, but no part of the rest.
+  const late = [...members("a"), { id: "b", role: "member", joined: "2027-01" }];
+  expect(owed(oneMonth([{ id: "a", spent: 100000 }], [{ payer: "a", person: "b", amount: 40000 }]), 0, late)).toEqual([{ from: "b", to: "a", amount: 40000 }]);
+  // The share of someone who left stays with the one who paid.
+  expect(owed(oneMonth([{ id: "a", spent: 100000 }], [{ payer: "a", person: "gone", amount: 100000 }]), 0, members("a", "b"))).toEqual([]);
+  let seed = 5;
   const rnd = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
-  for (let k = 0; k < 300; k++) {
-    const ids = Array.from({ length: 2 + rnd(9) }, (_, i) => "p" + i);
-    const paid = ids.filter(() => rnd(4)).map((id) => ({ id, spent: rnd(5_000_000) }));
-    const moves = evenOut(paid, ids);
-    const now = new Map(ids.map((id) => [id, paid.find((p) => p.id === id)?.spent ?? 0]));
-    for (const m of moves) { now.set(m.from, now.get(m.from)! + m.amount); now.set(m.to, now.get(m.to)! - m.amount); }
-    expect(Math.max(...now.values()) - Math.min(...now.values())).toBeLessThanOrEqual(100 * ids.length);
-    expect(moves.length).toBeLessThan(ids.length);
+  for (let k = 0; k < 400; k++) {
+    const ids = Array.from({ length: 2 + rnd(6) }, (_, i) => "p" + i);
+    const due = new Map(ids.map((id) => [id, 0])), paid = new Map(ids.map((id) => [id, 0])), splits: any[] = [];
+    let equal = 0;
+    for (let e = 0; e < 1 + rnd(12); e++) {
+      const payer = ids[rnd(ids.length)]!, amount = 1 + rnd(500000);
+      paid.set(payer, paid.get(payer)! + amount);
+      if (rnd(2)) { equal += amount; continue; }
+      const some = ids.filter(() => rnd(2)), who = some.length ? some : [payer];
+      for (const [person, n] of Object.entries(splitBetween(amount, who, {})!)) { due.set(person, due.get(person)! + n); splits.push({ payer, person, amount: n }); }
+    }
+    for (const m of owed(oneMonth([...paid].map(([id, spent]) => ({ id, spent })), splits), 0, members(...ids))) { paid.set(m.from, paid.get(m.from)! + m.amount); paid.set(m.to, paid.get(m.to)! - m.amount); }
+    for (const id of ids) expect(Math.abs(paid.get(id)! - due.get(id)! - equal / ids.length)).toBeLessThanOrEqual(100 * ids.length);
   }
+});
+
+test("splitting one expense", () => {
+  expect(splitBetween(100000, ["a", "b", "c"], {})).toEqual({ a: 33334, b: 33333, c: 33333 });
+  expect(splitBetween(90000, ["a", "b", "c"], { a: 50000 })).toEqual({ a: 50000, b: 20000, c: 20000 });
+  expect(splitBetween(90000, ["a", "b"], { a: 50000, b: 40000 })).toEqual({ a: 50000, b: 40000 });
+  expect(splitBetween(90000, ["a", "b"], { a: 50000, b: 50000 })).toBeNull();
+  expect(splitBetween(90000, ["a", "b"], { a: 95000 })).toBeNull();
+  expect(splitBetween(90000, ["a"], { a: null })).toBeNull();
+  expect(splitBetween(90000, [], {})).toBeNull();
 });
 
 test("carrying: unspent moves on, overspending never does", () => {

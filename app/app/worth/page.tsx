@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { ConfirmButton } from "@/components/plan";
+import { ConfirmButton, PlanNav } from "@/components/plan";
 import { LoadError, useApp } from "@/components/shell";
 import { WorthChart } from "@/components/worth-chart";
 import { parseMoney, plainMoney } from "@/lib/budget";
@@ -23,6 +23,7 @@ export default function WorthPage() {
 
   return (
     <main>
+      <div className="wrap" style={{ paddingTop: 22 }}><PlanNav /></div>
       <div className="band">
         <div className="wrap">
           <h1>{data?.accounts.length ? `${worth < 0 ? "−" : ""}${money(Math.abs(worth))} net worth` : "Net worth"}</h1>

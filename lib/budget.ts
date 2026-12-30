@@ -13,7 +13,9 @@ export type SummaryCategory = {
   carried: number[];
   spent: number[];
 };
-export type Summary = { months: string[]; categories: SummaryCategory[]; income: number[]; paid: Paid[][]; settled: Settlement[] };
+export type Summary = { months: string[]; categories: SummaryCategory[]; income: number[]; paid: Paid[][]; splits?: Split[]; settled: Settlement[] };
+/** One person's hand-set shares of what another paid, in a month. */
+export type Split = { month: string; payer: string | null; person: string; amount: number };
 export type Settlement = { id: string; month: string; from: string | null; to: string | null; amount: number };
 /** What each person paid in a month. Filled in only for a shared budget. */
 export type Paid = { id: string | null; spent: number };
@@ -152,15 +154,13 @@ export function monthlyToGoal(left: number, today: string, dueOn: string) {
 
 export type Transfer = { from: string; to: string; amount: number };
 
-/** The fewest hand-overs that leave everyone having paid the same. */
-export function evenOut(paid: Paid[], members: string[]): Transfer[] {
-  const total = members.reduce((t, id) => t + (paid.find((p) => p.id === id)?.spent ?? 0), 0);
-  const share = Math.floor(total / members.length);
-  const over = members.map((id, i) => ({ id, by: (paid.find((p) => p.id === id)?.spent ?? 0) - share - (i < total % members.length ? 1 : 0) }));
+/** Turns who is ahead (above zero) and behind into few hand-overs. */
+function handOver(ahead: Map<string, number>): Transfer[] {
+  const all = [...ahead].map(([id, by]) => ({ id, by }));
   const out: Transfer[] = [];
   for (;;) {
-    over.sort((a, b) => b.by - a.by);
-    const most = over[0], least = over.at(-1);
+    all.sort((a, b) => b.by - a.by);
+    const most = all[0], least = all.at(-1);
     if (!most || !least) return out;
     const amount = Math.min(most.by, -least.by);
     if (amount < 100) return out; // Nobody hands over less than one rupee.
@@ -170,24 +170,58 @@ export function evenOut(paid: Paid[], members: string[]): Transfer[] {
   }
 }
 
+/** Splits an amount into whole paise that add up exactly. */
+export function shareOut(total: number, count: number) {
+  const each = Math.floor(total / count);
+  return Array.from({ length: count }, (_, i) => each + (i < total - each * count ? 1 : 0));
+}
+
 type InBudget = { id: string; role: string | null; joined?: string | null };
 
 /**
- * What is still owed for month i, after anything already paid back. It is
- * shared by the people who were in the budget that month: someone who joined
- * later owes nothing for it, unless they paid for something in it.
+ * What is still owed for month i, after anything already paid back. An expense
+ * with shares set by hand follows them. The rest is shared equally by the
+ * people who were in the budget that month: someone who joined later owes
+ * nothing for it, unless they paid for something in it.
  */
 export function owed(s: Summary, i: number, people: InBudget[]): Transfer[] {
   const month = s.months[i]!, paid = s.paid[i] ?? [];
   const settled = s.settled.filter((x) => x.month === month);
+  const splits = (s.splits ?? []).filter((x) => x.month === month);
+  const here = new Map(people.filter((p) => p.role).map((p) => [p.id, 0]));
+  const move = (id: string | null, by: number) => { if (id && here.has(id)) here.set(id, here.get(id)! + by); };
+
+  let equal = 0; // Paid by people still here, and not split by hand.
+  for (const p of paid) if (p.id && here.has(p.id)) { move(p.id, p.spent); equal += p.spent; }
+  for (const x of splits) {
+    if (!x.payer || !here.has(x.payer)) continue;
+    equal -= x.amount;
+    // The share of someone who left is no longer anyone's to collect.
+    move(here.has(x.person) ? x.person : x.payer, -x.amount);
+  }
   const took = (id: string) => paid.some((p) => p.id === id) || settled.some((x) => x.from === id || x.to === id);
   const sharing = people.filter((p) => p.role && ((p.joined ?? "") <= month || took(p.id))).map((p) => p.id);
-  if (sharing.length < 2) return [];
-  const now = sharing.map((id) => ({
-    id,
-    spent: settled.reduce((t, x) => t + (x.from === id ? x.amount : 0) - (x.to === id ? x.amount : 0), paid.find((p) => p.id === id)?.spent ?? 0),
-  }));
-  return evenOut(now, sharing);
+  if (sharing.length) shareOut(equal, sharing.length).forEach((n, k) => move(sharing[k]!, -n));
+  for (const x of settled) { move(x.from, x.amount); move(x.to, -x.amount); }
+  return handOver(here);
+}
+
+// Splitting one expense ---------------------------------------------------------
+
+/**
+ * Works out everyone's share: amounts typed in are kept, and the rest is
+ * shared equally by the others. Null when it cannot add up.
+ */
+export function splitBetween(total: number, ids: string[], typed: Record<string, number | null | undefined>): Record<string, number> | null {
+  const open = ids.filter((id) => typed[id] === undefined);
+  const fixed = ids.filter((id) => typed[id] !== undefined);
+  if (!ids.length || fixed.some((id) => typed[id] === null)) return null;
+  const rest = total - fixed.reduce((t, id) => t + typed[id]!, 0);
+  if (rest < 0 || (!open.length && rest !== 0)) return null;
+  const out: Record<string, number> = {};
+  for (const id of fixed) out[id] = typed[id]!;
+  shareOut(rest, open.length || 1).forEach((n, k) => { if (open[k]) out[open[k]] = n; });
+  return out;
 }
 
 // Money ---------------------------------------------------------------------

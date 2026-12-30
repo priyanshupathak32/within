@@ -48,7 +48,7 @@ export function WhoPaid({ data, reload }: { data: Summary; reload: () => void })
       <ul className="cards">
         {moves.map((m) => (
           <li key={m.from + m.to}>
-            <div><strong>{name(m.from)} owes {name(m.to)} {money(m.amount)}</strong><p className="small mute">So that everyone has paid the same for {monthName(month, "long", false)}</p></div>
+            <div><strong>{name(m.from)} owes {name(m.to)} {money(m.amount)}</strong><p className="small mute">So that everyone has paid their share for {monthName(month, "long", false)}</p></div>
             <button className="btn" disabled={busy} aria-label={`Mark as paid: ${name(m.from)} to ${name(m.to)}, ${money(m.amount)}`} onClick={() => settle(m)}>Mark as paid</button>
           </li>
         ))}

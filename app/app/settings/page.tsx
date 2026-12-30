@@ -51,6 +51,8 @@ function Profile() {
           <select name="currency" defaultValue={user.currency} key={user.currency}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</select>
         </label>
         <p className="mute small">Changing currency changes the symbol. Amounts are not converted.</p>
+        <label><span>UPI ID (optional)</span><input name="upi" maxLength={100} autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="name@bank" defaultValue={user.upi ?? ""} /></label>
+        <p className="mute small">Added to payment reminders you send from People.</p>
         {error && <p className="error" role="alert">{error}</p>}
         <p className="row"><button className="btn" disabled={busy}>Save</button><span role="status">{saved && "Saved."}</span></p>
       </form>

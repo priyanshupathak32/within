@@ -59,6 +59,8 @@ beforeAll(async () => {
   ids.goals = (await go(asha, "goals", "POST", { name: SECRET, target: 900 })).json.id;
   await go(asha, "goals/[id]", "POST", { amount: 100 }, { id: ids.goals });
   ids.settlements = (await pool().query("insert into settlements (user_id, month, from_person, to_person, amount) values ($1, '2026-12-01', $1, $2, 5) returning id", [asha.id, bilal.id])).rows[0].id;
+  ids.contacts = (await go(asha, "contacts", "POST", { name: SECRET, phone: "98765 43210" })).json.id;
+  await go(asha, "contacts/[id]", "POST", { amount: 500, got: false, on: TODAY, note: SECRET }, { id: ids.contacts });
   ids.accounts = (await go(asha, "accounts", "POST", { name: SECRET, kind: "own", balance: 1, on: TODAY })).json.id;
 });
 afterAll(() => pool().end());
@@ -93,7 +95,7 @@ test("using her ids changes nothing of hers, on any route", async () => {
   const mine = (await go(bilal, "categories", "POST", { name: "Mine", limit: 1, from: "2026-12" })).json.id;
   const body = {
     name: "stolen", limit: 1, from: "2026-12", archived: true, amount: 1, take: true, target: 1, dueOn: null, balance: 1, on: TODAY,
-    note: "stolen", spentOn: TODAY, startsOn: TODAY, today: TODAY, every: "week", kind: "own",
+    got: false, note: "stolen", spentOn: TODAY, startsOn: TODAY, today: TODAY, every: "week", kind: "own",
   };
   for (const f of files.filter((f) => f.includes("[id]"))) {
     const mod = await load(f);
@@ -109,6 +111,8 @@ test("using her ids changes nothing of hers, on any route", async () => {
   const own = (await go(bilal, "transactions", "POST", { categoryId: mine, amount: 5, spentOn: TODAY })).json.transaction.id;
   expect((await go(bilal, "transactions/[id]", "PATCH", { categoryId: ids.categories }, { id: own })).status).toBe(400);
   // Naming her as the owner in the body is ignored.
+  // Nor can he put a debt on someone in her khata.
+  expect((await go(bilal, "transactions", "POST", { categoryId: mine, amount: 5, spentOn: TODAY, lend: [{ contactId: ids.contacts, amount: 9 }] })).status).toBe(400);
   const forged = (await go(bilal, "goals", "POST", { name: "x", target: 1, user_id: asha.id, userId: asha.id })).json.id;
   expect((await pool().query("select user_id from goals where id = $1", [forged])).rows[0].user_id).toBe(bilal.id);
   expect(await snapshot(asha.id)).toEqual(before);
@@ -207,11 +211,11 @@ test("a shared budget is closed to strangers on every route, and never mixes wit
   for (const p of [owner, member]) expect((await go(p, "transactions", "GET")).json.transactions).toEqual([]);
 
   const before = await snapshot(home);
-  const body = { name: "x", limit: 1, from: "2026-12", amount: 1, target: 1, balance: 1, on: TODAY, kind: "own", spentOn: TODAY, categoryId: null, every: "week", startsOn: TODAY, today: TODAY, month: "2026-12", fromPerson: owner.id, toPerson: member.id, seen: 0, items: [{ ...newItem, note: "" }] };
+  const body = { name: "x", limit: 1, from: "2026-12", amount: 1, target: 1, balance: 1, on: TODAY, kind: "own", got: false, spentOn: TODAY, categoryId: null, every: "week", startsOn: TODAY, today: TODAY, month: "2026-12", fromPerson: owner.id, toPerson: member.id, seen: 0, items: [{ ...newItem, note: "" }] };
   for (const f of contents()) {
     const mod = await load(f);
     for (const m of METHODS.filter((m) => mod[m])) for (const budget of [home, owner.id, randomUUID(), "nonsense"]) {
-      const r = await hit(mod[m], m, `${f}?month=2026-12&budget=${budget}`, { token: stranger.token, params: { id: cat }, body });
+      const r = await hit(mod[m], m, `${f}?month=2026-12&budget=${budget}`, { token: stranger.token, params: { id: cat, entry: cat }, body });
       expect([r.status, r.json?.error?.code], `${m} ${f} in ${budget}`).toEqual([403, "no_budget"]);
     }
   }
@@ -338,4 +342,56 @@ test("carrying through the API: into the next month, and history stays put when 
   expect((await go(p, "categories", "GET", undefined, {}, "?month=2027-01")).json.categories[0]).toMatchObject({ limit: 3600, carry: true });
   expect((await go(p, "categories", "GET", undefined, {}, "?month=2026-12")).json.categories[0]).toMatchObject({ limit: 3000, carry: false, next: { month: "2027-01", limit: 3600 } });
   expect((await set({ carry: true })).status).toBe(400);
+});
+
+test("shares in a shared budget: for members only, adding up, and kept right through changes", async () => {
+  const [a, b, stranger] = [await person(), await person(), await person()];
+  const home = await shareOf(a), at = `?budget=${home}`;
+  await accept(b, await inviteTo(a, home));
+  const cat = (await go(a, "categories", "POST", { name: "Food", limit: 9, from: "2026-12" }, {}, at)).json.id;
+  const post = (split: object, amount = 100) => go(a, "transactions", "POST", { categoryId: cat, amount, spentOn: TODAY, split }, {}, at);
+  expect((await post({ [a.id]: 40, [b.id]: 50 })).status).toBe(400);
+  expect((await post({ [a.id]: 40, [stranger.id]: 60 })).status).toBe(400);
+  const t = (await post({ [b.id]: 100 })).json.transaction;
+  expect(t.split).toEqual({ [b.id]: 100 });
+  const patch = (body: object) => go(b, "transactions/[id]", "PATCH", body, { id: t.id }, at);
+  expect((await patch({ amount: 120 })).status).toBe(400); // Would leave 20 unaccounted for.
+  expect((await patch({ note: "ok" })).status).toBe(200);
+  expect((await patch({ amount: 120, split: { [a.id]: 20, [b.id]: 100 } })).status).toBe(200);
+  const s = async () => (await go(a, "summary", "GET", undefined, {}, at + "&month=2026-12")).json.splits.map((x: any) => [x.payer, x.person, x.amount]).sort((x: any, y: any) => x[2] - y[2]);
+  expect(await s()).toEqual([[a.id, a.id, 20], [a.id, b.id, 100]]);
+  await go(b, "budgets/[id]/members/[person]", "DELETE", undefined, { id: home, person: b.id });
+  expect((await go(a, "transactions/[id]", "PATCH", { note: "b left" }, { id: t.id }, at)).status).toBe(200); // Still editable.
+  expect((await go(a, "transactions/[id]", "PATCH", { categoryId: null }, { id: t.id }, at)).json.transaction.split).toBeNull();
+});
+
+test("khata: balances, a split expense, a retry, and undoing it", async () => {
+  const p = await person();
+  const cat = (await go(p, "categories", "POST", { name: "Food", limit: 9, from: "2026-12" })).json.id;
+  const ravi = (await go(p, "contacts", "POST", { name: "Ravi", phone: "+91 98765-43210", dueOn: "2027-01-05" })).json.id;
+  const meera = (await go(p, "contacts", "POST", { name: "Meera" })).json.id;
+  const balances = async () => (await go(p, "contacts", "GET")).json.contacts.map((c: any) => [c.name, c.balance]);
+  const entry = { id: randomUUID(), amount: 500, got: false, on: TODAY };
+  for (let i = 0; i < 2; i++) expect((await go(p, "contacts/[id]", "POST", entry, { id: ravi })).status).toBe(204);
+  await go(p, "contacts/[id]", "POST", { amount: 200, got: true, on: TODAY }, { id: ravi });
+  expect(await balances()).toEqual([["Meera", 0], ["Ravi", 300]]);
+  const dinner = { id: randomUUID(), categoryId: cat, amount: 300, spentOn: TODAY, note: "Dinner", lend: [{ contactId: ravi, amount: 300 }, { contactId: meera, amount: 301 }] };
+  for (let i = 0; i < 3; i++) expect((await go(p, "transactions", "POST", dinner)).status).toBe(201);
+  expect(await balances()).toEqual([["Meera", 301], ["Ravi", 600]]);
+  expect((await go(p, "transactions", "GET")).json.transactions.map((t: any) => [t.amount, t.lend.map((l: any) => l.amount).sort()])).toEqual([[300, [300, 301]]]); // Only the person's own share is spending.
+  const page = (await go(p, "contacts/[id]", "GET", undefined, { id: ravi })).json;
+  expect(page.contact).toMatchObject({ phone: "+919876543210", dueOn: "2027-01-05", balance: 600 });
+  expect(page.entries).toHaveLength(3);
+  await go(p, "transactions/[id]", "PATCH", { spentOn: "2026-12-01", note: "Lunch" }, { id: dinner.id });
+  expect((await go(p, "contacts/[id]", "GET", undefined, { id: meera })).json.entries).toMatchObject([{ on: "2026-12-01", note: "Lunch", amount: 301 }]);
+  await go(p, "transactions/[id]", "DELETE", undefined, { id: dinner.id });
+  expect(await balances()).toEqual([["Meera", 0], ["Ravi", 300]]);
+  // A friend paid the bill: the share is spending, and is owed to them.
+  await go(p, "transactions", "POST", { categoryId: cat, amount: 250, spentOn: TODAY, lend: [{ contactId: meera, amount: -250 }] });
+  expect(await balances()).toEqual([["Meera", -250], ["Ravi", 300]]);
+  expect((await go(p, "transactions", "POST", { categoryId: cat, amount: 250, spentOn: TODAY, lend: [{ contactId: meera, amount: 0 }] })).status).toBe(400);
+  expect((await go(p, "contacts", "POST", { name: "X", phone: "12ab" })).status).toBe(400);
+  expect((await go(p, "me", "PATCH", { upi: "asha@okbank" })).json.user.upi).toBe("asha@okbank");
+  expect((await go(p, "me", "PATCH", { upi: "" })).json.user.upi).toBeNull();
+  expect((await go(p, "me", "PATCH", { upi: "not one" })).status).toBe(400);
 });

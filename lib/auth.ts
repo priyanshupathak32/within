@@ -30,8 +30,8 @@ export async function checkPassword(pw: string, stored: string | undefined) {
 export const hashToken = (t: string) => createHash("sha256").update(t).digest();
 export const newToken = () => randomBytes(32).toString("base64url");
 
-export type User = { id: string; email: string; name: string; currency: string; emailVerified: boolean };
-export const userColumns = `id, email, name, currency, email_verified_at is not null as "emailVerified"`;
+export type User = { id: string; email: string; name: string; currency: string; upi: string | null; emailVerified: boolean };
+export const userColumns = `id, email, name, currency, upi, email_verified_at is not null as "emailVerified"`;
 
 type Q = Pick<Db, "query">;
 

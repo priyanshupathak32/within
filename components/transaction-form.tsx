@@ -3,9 +3,11 @@ import { useId, useMemo, useRef, useState } from "react";
 import { parseMoney, plainMoney, type Every } from "@/lib/budget";
 import { api, dayName, newId, useApi, useSubmit } from "@/lib/client";
 import { guesser, type Known } from "@/lib/guess";
+import type { Entry } from "@/lib/outbox";
 import { useApp } from "./shell";
+import { FriendSplit, ME, sharesOf, SplitRows, work, type Shares } from "./split";
 
-export type Transaction = { id: string; categoryId: string | null; amount: number; spentOn: string; note: string; paidBy?: string | null };
+export type Transaction = { id: string; categoryId: string | null; amount: number; spentOn: string; note: string; paidBy?: string | null; split?: Record<string, number> | null; lend?: { contactId: string; amount: number }[] | null };
 type Option = { id: string; name: string };
 /** `waiting` means it is kept on this device for now. */
 export type Saved = { transaction?: Transaction; message?: string; waiting?: boolean };
@@ -20,7 +22,7 @@ export function TransactionForm({ options, editing, startRepeat = "", onSaved, c
   onSaved: (s: Saved) => void;
   children?: React.ReactNode;
 }) {
-  const { today, money, user, people, save } = useApp();
+  const { today, money, user, people, budget, save } = useApp();
   const members = people.filter((p) => p.role);
   const [paidBy, setPaidBy] = useState(editing ? editing.paidBy ?? "" : user.id);
   const canPay = members.some((p) => p.id === paidBy);
@@ -39,6 +41,13 @@ export function TransactionForm({ options, editing, startRepeat = "", onSaved, c
   const amountBox = useRef<HTMLInputElement>(null);
   const group = useId();
   const income = category === INCOME;
+  const { personal } = budget;
+  // With friends in a personal budget; between its members in a shared one.
+  const nobody: Shares = personal ? { in: [ME], typed: {} } : { in: members.map((p) => p.id), typed: {} };
+  const [shares, setShares] = useState<Shares | null>(editing?.split ? sharesOf(editing.split) : null);
+  const [payer, setPayer] = useState(ME); // Of a bill split with friends.
+  const canSplit = !income && !repeat && (personal ? !editing : members.length > 1);
+  const split = canSplit ? shares : null;
 
   const typeNote = (text: string) => {
     setNote(text);
@@ -58,7 +67,23 @@ export function TransactionForm({ options, editing, startRepeat = "", onSaved, c
     const count = times.trim() ? Number(times) : null;
     if (repeat && count !== null && (!Number.isInteger(count) || count < 1 || count > 1000)) return setError("Enter how many payments as a whole number, like 12.");
     const on = date || today;
-    const body = { categoryId: income ? null : category, amount: minor, note, ...(canPay ? { paidBy } : {}) };
+    let mine = minor, extra: Partial<Entry> = {};
+    if (split) {
+      const each = work(minor, split);
+      if (!split.in.length) return setError("Choose who this was for.");
+      if (!each) return setError(`The shares don’t add up to ${money(minor)}.`);
+      const friends = split.in.filter((x) => x !== ME);
+      if (!personal) {
+        const everyone = split.in.length === members.length && members.every((p) => each[p.id] !== undefined) && !split.in.some((x) => split.typed[x]?.trim());
+        extra = { split: everyone ? null : each };
+      } else if (friends.length) {
+        if (!each[ME]) return setError("None of this is your own spending. Add it under People instead.");
+        mine = each[ME];
+        const from = friends.includes(payer) ? payer : ME;
+        extra = { lend: from === ME ? friends.filter((x) => each[x]).map((x) => ({ contactId: x, amount: each[x]! })) : [{ contactId: from, amount: -mine }] };
+      }
+    } else if (editing?.split) extra = { split: null };
+    const body = { categoryId: income ? null : category, amount: mine, note, ...(canPay ? { paidBy } : {}), ...extra };
     run(async () => {
       if (editing) return onSaved(await api(`/transactions/${editing.id}`, "PATCH", { ...body, spentOn: on }));
       let saved: Saved;
@@ -74,6 +99,8 @@ export function TransactionForm({ options, editing, startRepeat = "", onSaved, c
       setAmount("");
       setNote("");
       setTimes("");
+      setShares(null);
+      setPayer(ME);
       setRepeat(startRepeat);
       setPicked(false);
       amountBox.current?.focus();
@@ -128,8 +155,23 @@ export function TransactionForm({ options, editing, startRepeat = "", onSaved, c
             <input inputMode="numeric" autoComplete="off" placeholder="No end" value={times} onChange={(e) => setTimes(e.target.value)} />
           </label>
         )}
-        {!editing && <button className="btn" disabled={busy}>{busy ? "Saving…" : verb}</button>}
+        {!editing && !split && <button className="btn" disabled={busy}>{busy ? "Saving…" : verb}</button>}
       </div>
+      {canSplit && (
+        <div style={{ marginTop: 14 }}>
+          <button type="button" className="link" aria-expanded={!!split} onClick={() => { setShares(split ? null : nobody); setPayer(ME); }}>
+            {split ? (personal ? "Don’t split" : "Split equally between everyone") : personal ? "Split with friends" : "Split another way"}
+          </button>
+          {split && (
+            <div className="split stack">
+              {personal
+                ? <FriendSplit shares={split} set={setShares} total={parseMoney(amount)} payer={payer} setPayer={setPayer} />
+                : <SplitRows people={people.filter((p) => p.role || editing?.split?.[p.id] !== undefined).map((p) => ({ id: p.id, name: p.id === user.id ? "Me" : p.name }))} shares={split} set={setShares} total={parseMoney(amount)} />}
+            </div>
+          )}
+          {split && !editing && <p style={{ marginTop: 14 }}><button className="btn" disabled={busy}>{busy ? "Saving…" : verb}</button></p>}
+        </div>
+      )}
       {error && <p className="error" role="alert" style={{ marginTop: 12 }}>{error}</p>}
       {editing && (
         <div className="row" style={{ marginTop: 20 }}>

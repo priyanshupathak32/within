@@ -124,7 +124,8 @@ test("net worth, its trend and its table", async ({ page }) => {
   await account(page, LIMITS);
   await send(page, "POST", "/accounts", { name: "Savings", kind: "own", balance: 10000000, on: "2026-10-31" });
   await page.goto("/app");
-  await menu(page, "Net worth");
+  await menu(page, "Plan");
+  await page.getByRole("link", { name: "Net worth" }).click();
   await expect(heading(page, "₹1,00,000 net worth")).toBeVisible();
   await page.getByLabel("Name, what you owe").fill("Car loan");
   await page.getByLabel("Balance, what you owe").fill("250000");
@@ -179,7 +180,7 @@ test("importing a bank statement, twice", async ({ page }) => {
 test("the phone menu is at the bottom and never covers the page's end", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await account(page, LIMITS);
-  for (const [name, title] of [["Review", "Nothing logged in December"], ["Plan", "Limits"], ["Net worth", "Net worth"], ["Settings", "Settings"], ["Month", "₹33,000 left"]] as const) {
+  for (const [name, title] of [["Review", "Nothing logged in December"], ["Plan", "Limits"], ["People", "People"], ["Settings", "Settings"], ["Month", "₹33,000 left"]] as const) {
     await menu(page.url().includes("/app") ? page : (await page.goto("/app"), page), name);
     await expect(page.locator("h1")).toHaveText(title);
   }

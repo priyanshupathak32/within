@@ -45,6 +45,18 @@ export async function summary(db: Db, month: string, count: number, shared = fal
         )
       ).rows
     : [];
+  // Shares set by hand, by who paid and who they were for.
+  const splits = shared
+    ? (
+        await db.query(
+          `select to_char(t.spent_on, 'YYYY-MM') as month, t.paid_by as payer, s.key as person, sum(s.value::bigint)::bigint as amount
+             from transactions t cross join lateral jsonb_each_text(t.split) s
+            where t.split is not null and t.category_id is not null and t.spent_on >= ($1 || '-01')::date and t.spent_on < ($2 || '-01')::date + interval '1 month'
+            group by 1, 2, 3`,
+          [months[0], month],
+        )
+      ).rows
+    : [];
   const settled = shared
     ? (
         await db.query(
@@ -58,6 +70,7 @@ export async function summary(db: Db, month: string, count: number, shared = fal
   return {
     months,
     paid: months.map((m) => paid.filter((p) => p.month === m).map(({ id, spent }) => ({ id, spent }))),
+    splits,
     settled,
     income: income.rows.map((r) => r.total),
     categories: rows.map((r) => ({ ...r, limits: r.limits.map(Number), spent: r.spent.map(Number), carried: carried.get(r.id) ?? months.map(() => 0) })),
@@ -128,7 +141,8 @@ export async function setLimit(db: Db, budget: string, categoryId: string, chang
   );
 }
 
-export const transactionColumns = `id, category_id as "categoryId", amount, spent_on as "spentOn", note, created_at as "createdAt", repeat_id as "repeatId", paid_by as "paidBy"`;
+export const transactionColumns = `id, category_id as "categoryId", amount, spent_on as "spentOn", note, created_at as "createdAt", repeat_id as "repeatId", paid_by as "paidBy", split,
+  (select json_agg(json_build_object('contactId', e.contact_id, 'amount', e.amount) order by e.id) from contact_entries e where e.transaction_id = transactions.id) as lend`;
 
 /** How many more transactions this user may record. */
 export async function room(db: Db) {
@@ -138,6 +152,13 @@ export async function room(db: Db) {
 export async function needRoom(db: Db, count: number) {
   if ((await room(db)) < count)
     throw new ApiError(409, "full", `You can keep up to ${env().MAX_TRANSACTIONS_PER_USER.toLocaleString("en")} transactions. Delete some older ones to add more.`);
+}
+
+/** Shares must be for people in the budget (or already named, if they have left since) and make up the whole. */
+export function checkSplit(split: Record<string, number> | null | undefined, amount: number, members: string[], before?: Record<string, number> | null) {
+  if (!split) return;
+  if (Object.keys(split).some((id) => !members.includes(id) && !(before && id in before))) throw new ApiError(400, "bad_split", "Split it between people in this budget.");
+  if (Object.values(split).reduce((t, n) => t + n, 0) !== amount) throw new ApiError(400, "bad_split", "The shares no longer add up to the amount. Check the split.");
 }
 
 /** Only someone in the budget can be named as paying. */

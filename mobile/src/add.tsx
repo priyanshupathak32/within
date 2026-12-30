@@ -5,7 +5,7 @@ import { dayName } from "./format";
 import { newId, useApp, useChange, useGet } from "./state";
 import { Button, Chips, Confirm, DatePick, Field, Problem, Row, Sheet, type Say } from "./ui";
 
-export type Transaction = { id: string; categoryId: string | null; amount: number; spentOn: string; note: string; paidBy: string | null };
+export type Transaction = { id: string; categoryId: string | null; amount: number; spentOn: string; note: string; paidBy: string | null; split?: Record<string, number> | null; lend?: { contactId: string; amount: number }[] | null };
 const INCOME = "income";
 
 /** One form for spending, income and anything that repeats; also edits what is already there. */
@@ -54,7 +54,7 @@ export function EntrySheet({ categories, editing, repeating, onClose, say }: {
     const t = editing!;
     if (!(await change(`/transactions/${t.id}`, "DELETE"))) return;
     const { id, categoryId, amount, spentOn, note } = t;
-    say(`Deleted ${money(t.amount)}.`, { title: "Undo", run: () => void save({ id, categoryId, amount, spentOn, note, ...(inBudget && t.paidBy ? { paidBy: t.paidBy } : {}) }) });
+    say(`Deleted ${money(t.amount)}.`, { title: "Undo", run: () => void save({ id, categoryId, amount, spentOn, note, ...(inBudget && t.paidBy ? { paidBy: t.paidBy } : {}), ...(t.split ? { split: t.split } : {}), ...(t.lend ? { lend: t.lend } : {}) }) });
     onClose();
   };
 
