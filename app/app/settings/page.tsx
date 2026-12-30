@@ -27,6 +27,7 @@ export default function SettingsPage() {
       </section>
       <Password />
       <Leave />
+      <p className="small mute row"><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link></p>
     </main>
   );
 }

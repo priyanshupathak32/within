@@ -112,7 +112,7 @@ Also set `APP_URL` to the address people use, starting with `https://`. A build 
 ### Before opening it to the public
 
 - Turn on automatic database backups, and restore one to check it works.
-- Publish a privacy policy and terms. The app stores email addresses and spending records.
+- Running your own copy? Put your name and address in `lib/site.ts`, and check that `app/privacy` and `app/terms` are true for how you run it. When the app starts storing or sharing something new, update the privacy page in the same change.
 - Send server logs somewhere you will see errors. Failures are logged as one JSON line with the `x-request-id` the user received.
 
 ## How users are kept apart

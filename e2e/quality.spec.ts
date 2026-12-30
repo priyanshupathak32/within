@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { account, expect, send, spend, test } from "./helpers";
 
-const open = ["/", "/login", "/signup", "/forgot", "/no-such-page"];
+const open = ["/", "/login", "/signup", "/forgot", "/privacy", "/terms", "/no-such-page"];
 const signedIn = ["/app", "/app/review", "/app/limits", "/app/settings", "/app/repeating", "/app/goals", "/app/worth", "/app/import"];
 
 /** One of everything, so no screen is checked empty. */

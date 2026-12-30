@@ -56,6 +56,7 @@ export function AuthForm({ mode, token, next }: { mode: Mode; token?: string; ne
               </label>
             )}
             {error && <p className="error" role="alert">{error}</p>}
+            {mode === "signup" && <p className="small mute">By creating an account you confirm you are 18 or over and agree to the <Link href="/terms" target="_blank">terms</Link> and <Link href="/privacy" target="_blank">privacy policy</Link>.</p>}
             <button className="btn" disabled={busy}>{busy ? "One moment…" : c.button}</button>
           </form>
         )}

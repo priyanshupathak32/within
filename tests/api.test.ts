@@ -9,6 +9,7 @@ import * as summary from "@/app/api/v1/summary/route";
 import * as transactions from "@/app/api/v1/transactions/route";
 import * as transaction from "@/app/api/v1/transactions/[id]/route";
 import { pool, withUser } from "@/lib/db";
+import { sweep } from "@/lib/http";
 import { outbox } from "@/lib/mail";
 
 type Handler = (r: Request, s: { params: Promise<any> }) => Promise<Response>;
@@ -225,4 +226,20 @@ describe("accounts", () => {
     for (let i = 0; i < 16; i++) status = (await doAuth("login", { email: "target@example.com", password: "guess" }, { "x-forwarded-for": "10.0.0.1" })).status;
     expect(status).toBe(429);
   });
+});
+
+test("what the privacy page says is cleared, is cleared", async () => {
+  const u = await signup("retention@example.com");
+  await doAuth("login", { email: u.email, password: "wrong" });
+  const mine = () => pool().query("select from rate_limits where key like '%retention@example.com%'");
+  expect((await mine()).rowCount).toBeGreaterThan(0);
+  await pool().query("insert into invites (token_hash, budget_id, invited_by, email, expires_at) values ('old', $1, $1, 'x@example.com', now() - interval '1 minute')", [u.id]);
+  await pool().query("update rate_limits set bucket = bucket - interval '2 days' where key like '%retention@example.com%'");
+  await sweep();
+  expect((await mine()).rowCount).toBe(0);
+  expect((await pool().query("select from invites where invited_by = $1", [u.id])).rowCount).toBe(0);
+  // Deleting an account also clears attempts made with its address.
+  await doAuth("login", { email: u.email, password: "wrong" });
+  expect((await call(me.DELETE, "DELETE", "/me", { token: u.token, body: { currentPassword: PW } })).status).toBe(204);
+  expect((await mine()).rowCount).toBe(0);
 });

@@ -51,6 +51,7 @@ export const DELETE = route(async (c) => {
       await db.query("update members set role = 'owner' where budget_id = $1 and person_id = $2", [id, heir]);
     }
     await eraseBudget(db, c.user.id);
+    await db.query("delete from rate_limits where position(lower($1) in key) > 0", [c.user.email]);
     await db.query("delete from users where id = $1", [c.user.id]);
   });
   return new Response(null, { status: 204, headers: { "set-cookie": sessionCookie(null) } });

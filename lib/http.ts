@@ -4,6 +4,7 @@ import { cookieName, findSession, type User } from "./auth";
 import { pool, type At } from "./db";
 import { ApiError } from "./errors";
 import { env } from "./env";
+import { later } from "./later";
 
 export { ApiError };
 
@@ -43,18 +44,24 @@ export async function rateLimit(key: string, max: number, seconds: number) {
      returning hits, ceil(extract(epoch from bucket) + $2::int - extract(epoch from now()))::int as retry`,
     [key, seconds],
   );
-  if (Math.random() < 0.005) void sweep();
+  if (Date.now() - swept > 3600_000) {
+    swept = Date.now();
+    later(sweep);
+  }
   if (rows[0].hits > max)
     throw new ApiError(429, "rate_limited", "Too many attempts. Wait a few minutes and try again.", {
       "Retry-After": String(rows[0].retry),
     });
 }
 
-async function sweep() {
+let swept = 0;
+/** Clears what has run out. The privacy page says how long each is kept. */
+export async function sweep() {
   try {
     await pool().query("delete from rate_limits where bucket < now() - interval '1 day'");
     await pool().query("delete from sessions where expires_at < now()");
     await pool().query("delete from email_tokens where expires_at < now()");
+    await pool().query("delete from invites where expires_at < now()");
   } catch (e) {
     console.error("cleanup failed", e);
   }

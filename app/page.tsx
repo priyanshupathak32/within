@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Footer } from "@/components/legal";
 import { Meters } from "@/components/meters";
 import { stateOf, type Line } from "@/lib/budget";
 import { currentUser } from "@/lib/session";
@@ -41,6 +42,7 @@ export default async function Home() {
           <section><h2>See the whole picture</h2><p>Save towards goals, import your bank statement, track net worth, and share a budget with family and settle up.</p></section>
         </div>
       </main>
+      <Footer />
     </>
   );
 }

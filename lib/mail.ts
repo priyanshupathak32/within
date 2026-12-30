@@ -1,6 +1,6 @@
-import { after } from "next/server";
 import nodemailer, { type Transporter } from "nodemailer";
 import { env } from "./env";
+import { later } from "./later";
 
 type Mail = { to: string; subject: string; text: string };
 let transport: Transporter | undefined;
@@ -24,11 +24,7 @@ export function sendMail(mail: Mail) {
       console.error("mail failed", (e as Error).message);
     }
   };
-  try {
-    after(job);
-  } catch {
-    void job(); // Outside a Next request, as in tests.
-  }
+  later(job);
 }
 
 export const link = (path: string, token: string) => `${env().APP_URL.replace(/\/$/, "")}${path}?token=${token}`;
