@@ -1,0 +1,60 @@
+import AxeBuilder from "@axe-core/playwright";
+import { account, expect, heading, test } from "./helpers";
+
+test("a loan: add it, see what paying early saves, record it, change the rate, delete", async ({ page }) => {
+  await account(page, { EMIs: 20000 });
+  await page.goto("/app/limits");
+  await page.getByRole("link", { name: "Loans" }).click();
+  const press = (name: string | RegExp) => page.getByRole("button", { name }).click();
+  await press("Add loan");
+  await expect(page.getByText("Give the loan a name.")).toBeVisible();
+  await page.getByLabel("Name").fill("Car loan");
+  await page.getByLabel("Still owed today").fill("5,00,000");
+  await page.getByLabel("Interest rate").fill("9.5");
+  await page.getByLabel("EMI", { exact: true }).fill("3000");
+  await page.getByLabel("Next EMI date").fill("2027-01-05");
+  await page.getByLabel("Record each EMI").selectOption({ label: "Yes, in EMIs" });
+  await press("Add loan");
+  await expect(page.getByText("would not be paid off within 50 years")).toBeVisible();
+  await page.getByLabel("EMI", { exact: true }).fill("10500");
+  await press("Add loan");
+  const card = page.getByRole("region", { name: "Car loan" });
+  await expect(card).toContainText("₹5,00,000 left");
+  await expect(page.getByText("You owe ₹5,00,000 and pay ₹10,500 a month. You’ll be free of it in December 2031.")).toBeVisible();
+  await expect(card).toContainText("5 years to go");
+  await expect(card).toContainText("₹1,30,071"); // Interest still to pay.
+  await press("Pay early");
+  await expect(card.getByText("Type an amount")).toBeVisible();
+  await card.getByLabel("Pay once, now").fill("600000");
+  await expect(card.getByText("Only ₹5,00,000 is still owed.")).toBeVisible();
+  await card.getByLabel("Pay once, now").fill("100000");
+  await expect(card.getByText(/You’d save ₹[\d,]+ in interest/)).toBeVisible();
+  const once = await card.getByRole("status").innerText();
+  await card.getByLabel("Add to every EMI").fill("2000");
+  await expect(card.getByRole("status")).not.toHaveText(once);
+  expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
+  await card.getByLabel("Add to every EMI").fill("");
+  await press("I’ve paid ₹1,00,000, record it");
+  await expect(card).toContainText("₹4,00,000 left");
+  await card.getByText("Extra payments (1)").click();
+  await expect(card.locator("li.entry")).toContainText("₹1,00,000");
+
+  await page.getByRole("link", { name: "Net worth" }).click();
+  await expect(heading(page, "−₹4,00,000 net worth")).toBeVisible();
+  await expect(page.getByText("From Loans, kept up to date for you")).toBeVisible();
+  await page.getByRole("link", { name: "Repeating" }).click();
+  await expect(heading(page, "Repeating")).toBeVisible();
+  await expect(page.locator(".cards")).toContainText("₹10,500 every month. Next on Tue, Jan 5");
+
+  await page.getByRole("link", { name: "Loans", exact: true }).click();
+  await press("Edit Car loan");
+  await expect(card.getByLabel("Still owed today")).toHaveValue("400000");
+  await card.getByLabel("Interest rate").fill("8.75");
+  await press("Save loan");
+  await expect(card).toContainText("8.75% a year");
+  await press("Delete Car loan");
+  await press("Sure? Delete Car loan");
+  await expect(page.getByText("See when a loan ends")).toBeVisible();
+  await page.getByRole("link", { name: "Repeating" }).click();
+  await expect(page.getByText("Add rent, EMIs")).toBeVisible();
+});

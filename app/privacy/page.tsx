@@ -17,7 +17,7 @@ export default function PrivacyPage() {
       <h2>What is stored</h2>
       <ul>
         <li><strong>Your account:</strong> your email address, your name if you give one, your currency, and your password in a scrambled form that cannot be turned back into the password.</li>
-        <li><strong>Your budget:</strong> the categories, limits, expenses, income, notes, repeating payments, goals and account balances you enter or import.</li>
+        <li><strong>Your budget:</strong> the categories, limits, expenses, income, notes, repeating payments, loans, goals and account balances you enter or import.</li>
         <li><strong>People you add:</strong> the names, phone numbers, amounts and notes you enter for people you lend to, borrow from or split with. They are not contacted by us. A WhatsApp reminder opens in your own WhatsApp, and is sent only if you send it. Your UPI ID, if you add one, is used only to write those reminders. Please add only what you need about others.</li>
         <li><strong>Shared budgets:</strong> who is in each one, who paid for what, how it was split, and who paid whom back. If you invite someone by email, their address is kept until they join, you cancel, or the invitation runs out after 7 days.</li>
         <li><strong>For security:</strong> when you signed in and last used the app, and a short record of attempts to sign in, sign up, reset a password or use a link sent by email. That record includes the IP address and, for sign-ins and resets, the email address entered.</li>

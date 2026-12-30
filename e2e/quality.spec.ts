@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { account, expect, send, spend, test } from "./helpers";
 
 const open = ["/", "/login", "/signup", "/forgot", "/privacy", "/terms", "/no-such-page"];
-const signedIn = ["/app", "/app/review", "/app/limits", "/app/settings", "/app/repeating", "/app/goals", "/app/worth", "/app/people", "/app/year", "/app/import"];
+const signedIn = ["/app", "/app/review", "/app/limits", "/app/settings", "/app/repeating", "/app/goals", "/app/loans", "/app/worth", "/app/people", "/app/year", "/app/import"];
 
 /** One of everything, so no screen is checked empty. */
 async function extras(page: Page, categoryId: string, name: string) {

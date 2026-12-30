@@ -113,6 +113,8 @@ export type Every = "week" | "month" | "year";
 export type Repeat = {
   id: string; categoryId: string | null; amount: number; note: string; every: Every;
   startsOn: string; times: number | null; done: number; nextOn: string | null; paidBy?: string | null;
+  /** The final payment, when it differs. */
+  lastAmount?: number | null;
 };
 export const everyName: Record<Every, string> = { week: "week", month: "month", year: "year" };
 

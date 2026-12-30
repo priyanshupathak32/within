@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
-export const planPages = [["/app/limits", "Limits"], ["/app/repeating", "Repeating"], ["/app/goals", "Goals"], ["/app/worth", "Net worth"]] as const;
+export const planPages = [["/app/limits", "Limits"], ["/app/repeating", "Repeating"], ["/app/loans", "Loans"], ["/app/goals", "Goals"], ["/app/worth", "Net worth"]] as const;
 
 export function PlanNav() {
   const path = usePathname();

@@ -8,20 +8,20 @@ import { useApp, useChange, useGet } from "./state";
 import { Button, Card, Chips, Confirm, Field, Loading, onBand, Problem, Row, Text, useTheme } from "./ui";
 
 type Account = { id: string; name: string; kind: "own" | "owe"; balance: number; on: string };
-type Data = { accounts: Account[]; trend: { month: string; own: number; owe: number; known: number }[] };
+type Data = { accounts: Account[]; loans?: { id: string; name: string; balance: number }[]; trend: { month: string; own: number; owe: number; known: number }[] };
 const BAD = "Enter a balance like 5000, without a minus sign.";
 
 export function WorthScreen() {
   const { money, today } = useApp();
-  const got = useGet<Data>(`/accounts?month=${today.slice(0, 7)}`);
+  const got = useGet<Data>(`/accounts?month=${today.slice(0, 7)}&today=${today}`);
   const { busy, error, setError, change } = useChange();
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
   const [kind, setKind] = useState<"own" | "owe">("own");
   const heading = (title: string, more?: string) => <><Text kind="h1" color={onBand.ink}>{title}</Text>{more && <Text color={onBand.mute}>{more}</Text>}</>;
   if (!got.data) return <Page top={heading("Net worth")}>{got.error ? <Problem>{got.error}</Problem> : <Loading />}</Page>;
-  const { accounts, trend } = got.data;
-  const sum = (k: string) => accounts.filter((a) => a.kind === k).reduce((n, a) => n + a.balance, 0);
+  const { accounts, trend, loans = [] } = got.data;
+  const sum = (k: string) => accounts.filter((a) => a.kind === k).reduce((n, a) => n + a.balance, 0) + (k === "owe" ? loans.reduce((n, l) => n + l.balance, 0) : 0);
   const worth = sum("own") - sum("owe");
   const points = trend.filter((p) => p.known).map((p) => ({ month: p.month, worth: p.own - p.owe }));
   const before = points.at(-2), up = before ? worth - before.worth : 0;
@@ -32,13 +32,14 @@ export function WorthScreen() {
     if (await change("/accounts", "POST", { name, kind, balance, on: today })) { setName(""); setAmount(""); }
   };
   return (
-    <Page offline={got.offline} top={accounts.length
+    <Page offline={got.offline} top={accounts.length || loans.length
       ? heading(`${money(worth)} net worth`, `You have ${money(sum("own"))} and owe ${money(sum("owe"))}.${up ? ` ${up > 0 ? "Up" : "Down"} ${money(Math.abs(up))} since the end of ${monthOnly(before!.month)}.` : ""}`)
       : heading("Net worth", "Add what you have and what you owe to see where you stand.")}>
       {points.length > 1 && <Trend points={points} />}
       {(["own", "owe"] as const).map((k) => accounts.some((a) => a.kind === k) && (
         <View key={k}><Text kind="h2">{k === "own" ? "What you have" : "What you owe"}</Text>{accounts.filter((a) => a.kind === k).map((a) => <AccountRow key={`${a.id}:${a.balance}`} a={a} />)}</View>
       ))}
+      {loans.length > 0 && <View><Text kind="h2">Loans</Text>{loans.map((l) => <Card key={l.id}><Text kind="strong">{l.name}</Text><Text kind="small">{money(l.balance)} still owed. Change it on the website.</Text></Card>)}</View>}
       <View style={{ gap: 12 }}>
         <Text kind="h2">Add an account</Text>
         <Chips label="Is it something you…" value={kind} onPick={setKind} options={[{ id: "own", name: "Have" }, { id: "owe", name: "Owe" }]} />

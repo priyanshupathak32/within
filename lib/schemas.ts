@@ -59,3 +59,13 @@ export const contact = z.object({
   dueOn: date.nullable().default(null),
 });
 export const upi = z.string().trim().regex(/^([\w.-]{2,60}@[a-zA-Z]{2,30})?$/, "Enter a UPI ID like name@bank.").transform((v) => v || null);
+export const loan = z.object({
+  name: z.string().trim().min(1, "Give the loan a name.").max(40, "Use 40 characters or fewer for the name."),
+  balance: amount,
+  rate: z.int("Enter a valid interest rate.").min(0, "Enter a valid interest rate.").max(10_000, "Enter an interest rate up to 100%."),
+  emi: amount,
+  nextOn: date,
+  today: date,
+  /** Records each EMI as an expense in this category. */
+  categoryId: z.uuid("Choose a category.").nullable().default(null),
+});

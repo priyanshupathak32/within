@@ -16,6 +16,8 @@ Set a monthly limit for each kind of spending, log what you spend, and see at mo
 
 **Plan.** Set limits, let what is left of one roll into the next month, add rent, EMIs, subscriptions and pay once so each is recorded on its date, and save towards goals with a monthly amount worked out for you.
 
+**Loans**, under Plan. Enter what you owe, the rate and the EMI, and see when it ends and what the interest comes to. Try an extra payment, once or every month, and see how much time and interest it saves. EMIs can be recorded as expenses on their dates, and net worth follows the balance.
+
 **People.** Keep a khata of money you lend and borrow, with a promised date and a reminder you send from your own WhatsApp. Split a bill with friends, equally or by amount, whoever paid: only your share counts as spending, and the rest goes into their balance. They don’t need an account.
 
 **Net worth**, under Plan. Track what you have and what you owe, and watch the difference change over a year.
@@ -35,6 +37,8 @@ It updates itself and syncs through your account. After the first visit it also 
 
 ![Month-end review: categories against their limits, suggested changes, and six months side by side](docs/review.png)
 
+![Loans: when each one ends, its interest, and what paying early saves](docs/loans.png)
+
 ![People: who owes you, whom you owe, and what is overdue](docs/people.png)
 
 ![Net worth: a year's trend, with accounts and loans below](docs/worth.png)
@@ -51,7 +55,7 @@ The people and amounts in these pictures are made up.
 
 ## The phone app
 
-The website installs as an app, and that is the simplest way to use it. `mobile` holds a separate Android app (Expo and React Native) with the month, review, plan, net worth and settings. People, splitting and the year view are on the website only for now. It uses the budget rules in `lib` and the API below, so both always show the same numbers. An expense added without signal is kept on the phone, counted at once, and sent once when the signal returns.
+The website installs as an app, and that is the simplest way to use it. `mobile` holds a separate Android app (Expo and React Native) with the month, review, plan, net worth and settings. People, splitting, loans and the year view are on the website only for now. It uses the budget rules in `lib` and the API below, so both always show the same numbers. An expense added without signal is kept on the phone, counted at once, and sent once when the signal returns.
 
 To get an APK, open **Actions → Android app → Run workflow** on GitHub, then download **within-apk** from the finished run. It also builds when `mobile` or the shared rules change. This APK is for trying the app out: it is signed with the public test key that comes with React Native, so it cannot go on Google Play as it is.
 

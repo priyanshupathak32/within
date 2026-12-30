@@ -3,7 +3,7 @@ import { account, addExpense, expect, heading, PW, send, spend, test } from "./h
 
 test.use({ serviceWorkers: "allow" });
 test.skip(({ browserName }) => browserName !== "chromium", "Playwright can cut off a service worker only in Chromium");
-const screens = ["/app", "/app/review", "/app/limits", "/app/repeating", "/app/goals", "/app/worth", "/app/people", "/app/year", "/app/settings", "/app/sharing"];
+const screens = ["/app", "/app/review", "/app/limits", "/app/repeating", "/app/goals", "/app/loans", "/app/worth", "/app/people", "/app/year", "/app/settings", "/app/sharing"];
 const kept = (page: Page) => page.evaluate(async () => (await (await caches.open("pages-v1")).keys()).length);
 /** Opens the app and waits until this device could manage alone. */
 async function settle(page: Page) {

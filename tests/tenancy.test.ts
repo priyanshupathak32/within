@@ -61,6 +61,8 @@ beforeAll(async () => {
   ids.settlements = (await pool().query("insert into settlements (user_id, month, from_person, to_person, amount) values ($1, '2026-12-01', $1, $2, 5) returning id", [asha.id, bilal.id])).rows[0].id;
   ids.contacts = (await go(asha, "contacts", "POST", { name: SECRET, phone: "98765 43210" })).json.id;
   await go(asha, "contacts/[id]", "POST", { amount: 500, got: false, on: TODAY, note: SECRET }, { id: ids.contacts });
+  ids.loans = (await go(asha, "loans", "POST", { name: SECRET, balance: 500000, rate: 900, emi: 50000, nextOn: "2027-01-05", today: TODAY, categoryId: ids.categories })).json.id;
+  await go(asha, "loans/[id]/extras", "POST", { amount: 100, today: TODAY }, { id: ids.loans });
   ids.accounts = (await go(asha, "accounts", "POST", { name: SECRET, kind: "own", balance: 1, on: TODAY })).json.id;
 });
 afterAll(() => pool().end());
@@ -95,7 +97,7 @@ test("using her ids changes nothing of hers, on any route", async () => {
   const mine = (await go(bilal, "categories", "POST", { name: "Mine", limit: 1, from: "2026-12" })).json.id;
   const body = {
     name: "stolen", limit: 1, from: "2026-12", archived: true, amount: 1, take: true, target: 1, dueOn: null, balance: 1, on: TODAY,
-    got: false, note: "stolen", spentOn: TODAY, startsOn: TODAY, today: TODAY, every: "week", kind: "own",
+    got: false, note: "stolen", rate: 1, emi: 1, nextOn: "2027-01-05", spentOn: TODAY, startsOn: TODAY, today: TODAY, every: "week", kind: "own",
   };
   for (const f of files.filter((f) => f.includes("[id]"))) {
     const mod = await load(f);
@@ -211,11 +213,11 @@ test("a shared budget is closed to strangers on every route, and never mixes wit
   for (const p of [owner, member]) expect((await go(p, "transactions", "GET")).json.transactions).toEqual([]);
 
   const before = await snapshot(home);
-  const body = { name: "x", limit: 1, from: "2026-12", amount: 1, target: 1, balance: 1, on: TODAY, kind: "own", got: false, spentOn: TODAY, categoryId: null, every: "week", startsOn: TODAY, today: TODAY, month: "2026-12", fromPerson: owner.id, toPerson: member.id, seen: 0, items: [{ ...newItem, note: "" }] };
+  const body = { name: "x", limit: 1, from: "2026-12", amount: 1, target: 1, balance: 1, on: TODAY, kind: "own", rate: 0, emi: 1, nextOn: "2027-01-05", got: false, spentOn: TODAY, categoryId: null, every: "week", startsOn: TODAY, today: TODAY, month: "2026-12", fromPerson: owner.id, toPerson: member.id, seen: 0, items: [{ ...newItem, note: "" }] };
   for (const f of contents()) {
     const mod = await load(f);
     for (const m of METHODS.filter((m) => mod[m])) for (const budget of [home, owner.id, randomUUID(), "nonsense"]) {
-      const r = await hit(mod[m], m, `${f}?month=2026-12&budget=${budget}`, { token: stranger.token, params: { id: cat, entry: cat }, body });
+      const r = await hit(mod[m], m, `${f}?month=2026-12&budget=${budget}`, { token: stranger.token, params: { id: cat, entry: cat, extra: cat }, body });
       expect([r.status, r.json?.error?.code], `${m} ${f} in ${budget}`).toEqual([403, "no_budget"]);
     }
   }

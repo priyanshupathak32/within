@@ -2,7 +2,7 @@ import { occurrence, type Repeat } from "./budget";
 import type { Db } from "./db";
 import { room } from "./store";
 
-export const repeatColumns = `id, category_id as "categoryId", amount, note, every, starts_on as "startsOn", times, done, next_on as "nextOn", paid_by as "paidBy"`;
+export const repeatColumns = `id, category_id as "categoryId", amount, note, every, starts_on as "startsOn", times, done, next_on as "nextOn", paid_by as "paidBy", last_amount as "lastAmount"`;
 const MAX_PER_RUN = 400;
 
 /**
@@ -25,8 +25,8 @@ export async function recordDue(db: Db, budget: string, today: string) {
     }
     await db.query(
       `insert into transactions (user_id, category_id, amount, spent_on, note, repeat_id, paid_by)
-       select $1, $2, $3, d, $4, $5, $7 from unnest($6::date[]) d`,
-      [budget, r.categoryId, r.amount, r.note, r.id, dates, r.paidBy],
+       select $1, $2, case when d = $8::date then $9::bigint else $3::bigint end, d, $4, $5, $7 from unnest($6::date[]) d`,
+      [budget, r.categoryId, r.amount, r.note, r.id, dates, r.paidBy, !next && r.lastAmount ? dates.at(-1) : null, r.lastAmount ?? null],
     );
     await db.query("update repeats set done = $2, next_on = $3 where id = $1", [r.id, n, next]);
     made += dates.length;

@@ -70,9 +70,9 @@ label > span, .label { display: block; margin-bottom: 5px; font-size: 14px; font
 .notice { background: var(--soft); border-bottom: 1px solid var(--line); padding-block: 10px; }
 
 .top nav svg { display: none; }
-.subnav { display: flex; gap: 4px; margin: -8px 0 22px; border-bottom: 1px solid var(--line); }
+.subnav { display: flex; gap: 4px; overflow: auto hidden; scrollbar-width: none; margin: -8px 0 22px; border-bottom: 1px solid var(--line); }
 .subnav.apart { margin-block: 14px; }
-.subnav a { white-space: nowrap; padding: 10px 14px; margin-bottom: -1px; font-weight: 650; color: var(--mute); text-decoration: none; border-bottom: 3px solid transparent; }
+.subnav a { white-space: nowrap; padding: 10px 14px; font-weight: 650; color: var(--mute); text-decoration: none; border-bottom: 3px solid transparent; }
 .subnav a:hover { color: var(--ink); }
 .subnav a[aria-current] { color: var(--ink); border-color: var(--bar); }
 
@@ -240,7 +240,8 @@ tfoot td, tfoot th { font-weight: 750; }
   body:has(.tabs) { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
   body:has(.tabs) .toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
   .save { bottom: calc(60px + env(safe-area-inset-bottom)); }
-  .subnav a { padding-inline: 10px; }
+  .subnav { gap: 0; justify-content: space-between; }
+  .subnav a { padding-inline: 5px; font-size: 15px; }
   .cards li, .rest { grid-template-columns: minmax(0, 1fr); }
   .cards select { width: 100%; }
   .trio { grid-template-columns: 1fr 1fr; }
@@ -273,3 +274,11 @@ tfoot td, tfoot th { font-weight: 750; }
 .shares .tick span { overflow-wrap: anywhere; }
 .track i.past { background: var(--over-fill); }
 .paid a { overflow-wrap: anywhere; }
+
+/* Loans */
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px 20px; }
+.facts dt { font-size: 14px; color: var(--mute); }
+.facts dd { font-weight: 650; overflow-wrap: anywhere; }
+.loan { padding: 24px 0; border-top: 1px solid var(--line); }
+.saving { padding: 14px 16px; background: var(--soft); border-radius: 8px; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: end; }

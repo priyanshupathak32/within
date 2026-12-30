@@ -2,21 +2,26 @@ import { z } from "zod";
 import { addMonths } from "@/lib/budget";
 import { withUser } from "@/lib/db";
 import { ApiError, route } from "@/lib/http";
+import { owedOn } from "@/lib/loan";
+import { listLoans } from "@/lib/loans";
+import { believableToday } from "@/lib/repeats";
 import { accountName, balance, date, month } from "@/lib/schemas";
 
-/** Latest balances, and what was owned and owed at the end of each of 12 months. */
+/** Latest balances, loans, and what was owned and owed at the end of each of 12 months. */
 export const GET = route(async (c) => {
   const m = month.parse(c.query.get("month") ?? "");
   const months = Array.from({ length: 12 }, (_, i) => addMonths(m, i - 11));
-  return withUser(c.at, async (db) => ({
-    accounts: (
+  const today = believableToday(date.catch(new Date().toISOString().slice(0, 10)).parse(c.query.get("today")));
+  return withUser(c.at, async (db) => {
+    const loans = await listLoans(db);
+    const accounts = (
       await db.query(
         `select a.id, a.name, a.kind, b.amount as balance, b.on_date as "on" from accounts a
            join lateral (select amount, on_date from balances where account_id = a.id order by on_date desc limit 1) b on true
           order by a.created_at, a.id`,
       )
-    ).rows,
-    trend: (
+    ).rows;
+    const trend = (
       await db.query(
         `select t.m as month, coalesce(sum(b.amount) filter (where a.kind = 'own'), 0)::bigint as own,
                 coalesce(sum(b.amount) filter (where a.kind = 'owe'), 0)::bigint as owe, count(b.amount)::int as known
@@ -27,8 +32,16 @@ export const GET = route(async (c) => {
           group by t.m, t.i order by t.i`,
         [months],
       )
-    ).rows,
-  }));
+    ).rows;
+    for (const t of trend) {
+      const end = `${t.month}-31` < today ? `${t.month}-31` : today; // Later EMIs this month are not paid yet.
+      for (const loan of loans) {
+        const owed = owedOn(loan, end);
+        if (owed !== null) { t.owe += owed; t.known++; }
+      }
+    }
+    return { accounts, trend, loans: loans.map((l) => ({ id: l.id, name: l.name, balance: owedOn(l, today) ?? l.terms[0]!.balance })) };
+  });
 });
 
 export const POST = route(async (c) => {

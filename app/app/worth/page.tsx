@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { ConfirmButton, PlanNav } from "@/components/plan";
 import { LoadError, useApp } from "@/components/shell";
@@ -7,15 +8,15 @@ import { parseMoney, plainMoney } from "@/lib/budget";
 import { api, dayName, monthName, useApi, useSubmit } from "@/lib/client";
 
 type Account = { id: string; name: string; kind: "own" | "owe"; balance: number; on: string };
-type Data = { accounts: Account[]; trend: { month: string; own: number; owe: number; known: number }[] };
+type Data = { accounts: Account[]; loans?: { id: string; name: string; balance: number }[]; trend: { month: string; own: number; owe: number; known: number }[] };
 const BAD = "Enter a balance like 5000, without a minus sign.";
 
 export default function WorthPage() {
   const { money, today } = useApp();
-  const { data, error, reload } = useApi<Data>(`/accounts?month=${today.slice(0, 7)}`);
+  const { data, error, reload } = useApi<Data>(`/accounts?month=${today.slice(0, 7)}&today=${today}`);
   if (error && !data) return <LoadError message={error} retry={reload} />;
   const sum = (kind: string) => data?.accounts.filter((a) => a.kind === kind).reduce((t, a) => t + a.balance, 0) ?? 0;
-  const own = sum("own"), owe = sum("owe"), worth = own - owe;
+  const own = sum("own"), loans = data?.loans ?? [], owe = sum("owe") + loans.reduce((t, l) => t + l.balance, 0), some = !!data && data.accounts.length + loans.length > 0, worth = own - owe;
   // Months before the first balance are unknown, not zero.
   const points = (data?.trend ?? []).filter((t) => t.known).map((t) => ({ ...t, worth: t.own - t.owe }));
   const before = points.at(-2);
@@ -26,9 +27,9 @@ export default function WorthPage() {
       <div className="wrap" style={{ paddingTop: 22 }}><PlanNav /></div>
       <div className="band">
         <div className="wrap">
-          <h1>{data?.accounts.length ? `${worth < 0 ? "−" : ""}${money(Math.abs(worth))} net worth` : "Net worth"}</h1>
+          <h1>{some ? `${worth < 0 ? "−" : ""}${money(Math.abs(worth))} net worth` : "Net worth"}</h1>
           <p className="lede">
-            {!data ? "Loading…" : data.accounts.length
+            {!data ? "Loading…" : some
               ? `You have ${money(own)} and owe ${money(owe)}.${change ? ` That’s ${change > 0 ? "up" : "down"} ${money(Math.abs(change))} since the end of ${monthName(before!.month, "long", false)}.` : ""}`
               : "Add what you have and what you owe to see where you stand. Update the balances now and then to see the trend."}
           </p>
@@ -64,7 +65,7 @@ export default function WorthPage() {
 }
 
 function Group({ title, kind, hint, data, reload }: { title: string; kind: "own" | "owe"; hint: string; data: Data; reload: () => void }) {
-  const { today } = useApp();
+  const { today, money } = useApp();
   const { busy, error, setError, run } = useSubmit();
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
@@ -81,6 +82,9 @@ function Group({ title, kind, hint, data, reload }: { title: string; kind: "own"
       <p className="small mute">{hint}</p>
       <ul className="cards">
         {data.accounts.filter((a) => a.kind === kind).map((a) => <Row key={`${a.id}:${a.balance}:${a.on}`} a={a} reload={reload} />)}
+        {kind === "owe" && data.loans?.map((l) => (
+          <li key={l.id}><div><strong>{l.name}</strong><p className="small mute">From <Link href="/app/loans">Loans</Link>, kept up to date for you</p></div><strong>{money(l.balance)}</strong></li>
+        ))}
       </ul>
       <form className="limit" style={{ border: 0, gridTemplateColumns: "minmax(0,1.4fr) minmax(90px,1fr) auto" }} onSubmit={add} noValidate>
         <input aria-label={`Name, ${title.toLowerCase()}`} placeholder="Name" maxLength={40} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />

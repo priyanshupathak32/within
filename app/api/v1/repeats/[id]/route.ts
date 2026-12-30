@@ -9,7 +9,7 @@ export const PATCH = route(async (c) => {
   const id = pathId(c);
   const b = await c.body(transactionPatch.pick({ amount: true, note: true }));
   const { rowCount } = await withUser(c.at, (db) =>
-    db.query("update repeats set amount = coalesce($2, amount), note = coalesce($3, note) where id = $1", [id, b.amount ?? null, b.note ?? null]),
+    db.query("update repeats set amount = coalesce($2, amount), last_amount = case when $2::bigint is null then last_amount end, note = coalesce($3, note) where id = $1", [id, b.amount ?? null, b.note ?? null]),
   );
   if (!rowCount) throw missing();
   return null;
