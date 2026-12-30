@@ -26,7 +26,8 @@ export async function keptAnswer(url: string): Promise<unknown> {
 export async function forgetKept() {
   try {
     await Promise.all([store()?.delete(DATA), store()?.delete(PAGES)]);
-    for (const key of ["kept", "budget", "person"]) localStorage.removeItem(key);
+    for (const key of ["kept", "budget", "person", "reminders"]) localStorage.removeItem(key);
+    await (await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription())?.unsubscribe();
   } catch { /* Nothing was kept. */ }
 }
 

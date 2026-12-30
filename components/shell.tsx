@@ -7,6 +7,7 @@ import type { Budget } from "@/lib/budgets";
 import { planPages } from "./plan";
 import { addMonths, today } from "@/lib/budget";
 import { forgetKept, keepScreens, readWaiting, writeWaiting } from "@/lib/kept";
+import { refreshReminders } from "@/lib/reminders-here";
 import { Outbox, outcomeOf, type Entry, type Waiting } from "@/lib/outbox";
 import { api, messageOf, monthName, refreshAll, rememberBudget, rememberedBudget, RequestError, setRequestBudget, useApi, useOffline, useRefresh } from "@/lib/client";
 
@@ -98,6 +99,7 @@ export function Shell({ initialUser, initialBudgets, children }: { initialUser: 
         localStorage.setItem("person", person);
       } catch { /* No storage: online use only. */ }
       await keepScreens();
+      await refreshReminders(person);
     })();
   }, [person]);
   const offline = useOffline();

@@ -70,3 +70,21 @@ async function keep() {
   const all = await files.keys();
   for (const old of all.slice(0, Math.max(0, all.length - 250))) await files.delete(old);
 }
+
+// Reminders. Every push must show something, or the browser withdraws permission.
+self.addEventListener("push", (e) => {
+  let n = {};
+  try { n = e.data.json(); } catch { /* Shown as a plain nudge. */ }
+  e.waitUntil(self.registration.showNotification(n.title || "Within", { body: n.body || "", icon: "/icon-192.png", badge: "/icon-192.png", data: n.url || "/app" }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data, location.origin);
+  if (url.origin !== location.origin) return;
+  e.waitUntil((async () => {
+    const [open] = await self.clients.matchAll({ type: "window" });
+    if (!open) return self.clients.openWindow(url.href);
+    await open.focus();
+    await open.navigate(url.href);
+  })());
+});

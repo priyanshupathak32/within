@@ -24,6 +24,8 @@ Set a monthly limit for each kind of spending, log what you spend, and see at mo
 
 **Shared budgets.** Invite family, a partner or flatmates by link or email. Everyone sees the same budget, each payment shows who paid, a payment can be split equally or by amount, and the review says who owes whom and lets you mark it as paid back. Personal budgets stay private.
 
+**Reminders.** Turn them on in Settings to get a notification before a bill, an EMI or a promised repayment is due, and when a month ends. It is sent once, in the daytime, and stops when you sign out.
+
 **Import and export.** Read a bank statement in CSV form on your own device, check it, and save. Importing the same file twice adds nothing twice. Download everything, or delete the whole account, at any time.
 
 It works on phones and in light and dark mode, and supports 11 currencies.
@@ -55,7 +57,7 @@ The people and amounts in these pictures are made up.
 
 ## The phone app
 
-The website installs as an app, and that is the simplest way to use it. `mobile` holds a separate Android app (Expo and React Native) with the month, review, plan, net worth and settings. People, splitting, loans and the year view are on the website only for now. It uses the budget rules in `lib` and the API below, so both always show the same numbers. An expense added without signal is kept on the phone, counted at once, and sent once when the signal returns.
+The website installs as an app, and that is the simplest way to use it. `mobile` holds a separate Android app (Expo and React Native) with the month, review, plan, net worth and settings. People, splitting, loans, reminders and the year view are on the website only for now. It uses the budget rules in `lib` and the API below, so both always show the same numbers. An expense added without signal is kept on the phone, counted at once, and sent once when the signal returns.
 
 To get an APK, open **Actions → Android app → Run workflow** on GitHub, then download **within-apk** from the finished run. It also builds when `mobile` or the shared rules change. This APK is for trying the app out: it is signed with the public test key that comes with React Native, so it cannot go on Google Play as it is.
 
@@ -105,6 +107,8 @@ You need a host that runs Node or Docker, a Postgres database, an SMTP account a
 4. Point the host's health check at `/api/health`.
 
 The database user that runs migrations must be allowed to create roles. If the app connects as a different user, grant it the restricted role (`grant within_app to <user>`) and read/write access to `users`, `sessions`, `email_tokens`, `rate_limits` and `schema_migrations`.
+
+Reminders go out when something calls `/api/cron/morning` once or twice a day. Vercel does this by itself, from `vercel.json`; elsewhere, add a scheduled job. Calling it more often sends nothing extra. To let only your own job call it, set `CRON_SECRET` and send it as a Bearer token. The keys for notifications are made on first use and kept in the database.
 
 Set `TRUSTED_PROXY_HOPS` to the number of proxies in front of the app. Too high a number lets a visitor fake their IP address and dodge the sign-in throttle.
 

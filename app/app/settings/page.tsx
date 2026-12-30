@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ConfirmButton } from "@/components/plan";
+import { Reminders } from "@/components/reminders";
 import { useApp } from "@/components/shell";
 import { forgetKept, writeWaiting } from "@/lib/kept";
 import { CURRENCIES } from "@/lib/budget";
@@ -25,6 +26,7 @@ export default function SettingsPage() {
         <p>Bring in payments from your bank, or download everything you’ve recorded as a CSV file for Excel or Google Sheets.</p>
         <p className="row"><Link className="btn plain" href="/app/import">Import a statement</Link><a className="btn plain" href={`/api/v1${inBudget("/export")}`} download>Download transactions</a></p>
       </section>
+      <Reminders />
       <Password />
       <Leave />
       <p className="small mute row"><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link></p>
